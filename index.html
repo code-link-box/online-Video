@@ -4,7 +4,6 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>通話ルーム</title>
-    <!-- 通信用ライブラリ -->
     <script src="https://unpkg.com/peerjs@1.4.7/dist/peerjs.min.js"></script>
     
     <style>
@@ -54,15 +53,21 @@
             transform: scaleX(-1);
         }
 
+        /* 名前タグ（クリックして編集中にできる） */
         .name-tag {
             position: absolute;
             bottom: 8px;
             left: 8px;
             background: rgba(0, 0, 0, 0.6);
             color: white;
-            padding: 3px 8px;
-            border-radius: 4px;
+            padding: 4px 10px;
+            border-radius: 6px;
             font-size: 13px;
+            cursor: pointer;
+            border: 1px dashed transparent;
+        }
+        .name-tag:hover {
+            border-color: #fff;
         }
 
         .kick-btn {
@@ -177,7 +182,7 @@
     <div id="menu-screen" class="screen active">
         <h2>通話アプリ</h2>
         <p>名前を入力してください</p>
-        <input type="text" id="user-name" placeholder="自分の名前"><br><br>
+        <input type="text" id="user-name" placeholder="自分の名前 (未入力ならuser)"><br><br>
         <button class="btn-primary" onclick="showCreateScreen()">部屋を作る</button>
         <button class="btn-success" onclick="showJoinScreen()">部屋に入る</button>
     </div>
@@ -185,8 +190,8 @@
     <!-- ② 部屋作成画面 -->
     <div id="create-screen" class="screen">
         <h2>部屋を作成</h2>
-        <p>作る部屋の「合言葉」を決めてください</p>
-        <input type="text" id="create-room-name" placeholder="例: room123"><br>
+        <p>作る部屋の「合言葉」を決めてください (日本語OK)</p>
+        <input type="text" id="create-room-name" placeholder="例: テスト部屋"><br>
         <button class="btn-primary" onclick="startApp(true)">この合言葉で部屋を作る</button>
         <br><br>
         <button onclick="switchScreen('menu-screen')" style="background:#ccc; cursor:pointer;">戻る</button>
@@ -196,7 +201,7 @@
     <div id="join-screen" class="screen">
         <h2>部屋に参加</h2>
         <p>入る部屋の「合言葉」を入力してください</p>
-        <input type="text" id="join-room-name" placeholder="例: room123"><br>
+        <input type="text" id="join-room-name" placeholder="例: テスト部屋"><br>
         <button class="btn-success" onclick="startApp(false)">この合言葉で部屋に入る</button>
         <br><br>
         <button onclick="switchScreen('menu-screen')" style="background:#ccc; cursor:pointer;">戻る</button>
@@ -207,7 +212,8 @@
         <div id="video-container">
             <div class="video-box" id="my-box">
                 <video id="my-video" class="front-camera" autoplay playsinline muted></video>
-                <div class="name-tag" id="my-nametag">自分</div>
+                <!-- クリックして名前を編集できるように変更 -->
+                <div class="name-tag" id="my-nametag" onclick="editMyName()" title="クリックして名前変更">user (自分)</div>
             </div>
         </div>
 
@@ -242,7 +248,7 @@
         let localStream;
         let peer;
         let activeCalls = {};
-        let myName = "名無し";
+        let myName = "user";
         let isOwner = false;
         let useFrontCamera = true;
         let isSharingScreen = false;
@@ -260,21 +266,29 @@
         }
 
         function showCreateScreen() {
-            myName = document.getElementById('user-name').value || "オーナー";
+            const inputName = document.getElementById('user-name').value.trim();
+            myName = inputName !== "" ? inputName : "user";
             switchScreen('create-screen');
         }
 
         function showJoinScreen() {
-            myName = document.getElementById('user-name').value || "ゲスト";
+            const inputName = document.getElementById('user-name').value.trim();
+            myName = inputName !== "" ? inputName : "user";
             switchScreen('join-screen');
         }
 
+        // 日本語の合言葉を安全なIDに変換する関数
+        function sanitizeRoomName(name) {
+            return "room_" + btoa(unescape(encodeURIComponent(name))).replace(/=/g, '');
+        }
+
         async function startApp(isCreator) {
-            let roomName = isCreator ? document.getElementById('create-room-name').value : document.getElementById('join-room-name').value;
-            if (!roomName) {
+            let roomInput = isCreator ? document.getElementById('create-room-name').value : document.getElementById('join-room-name').value;
+            if (!roomInput) {
                 alert('合言葉を入力してください');
                 return;
             }
+            const roomPeerId = sanitizeRoomName(roomInput);
 
             try {
                 localStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: true });
@@ -290,8 +304,7 @@
             switchScreen('call-screen');
 
             if (isCreator) {
-                const myPeerId = "room_" + roomName;
-                peer = new Peer(myPeerId);
+                peer = new Peer(roomPeerId);
 
                 peer.on('error', (err) => {
                     alert(err.type === 'unavailable-id' ? 'この合言葉はすでに使われています。' : 'エラー: ' + err.type);
@@ -307,8 +320,7 @@
                 peer = new Peer();
 
                 peer.on('open', () => {
-                    const targetId = "room_" + roomName;
-                    const call = peer.call(targetId, localStream, { metadata: { name: myName } });
+                    const call = peer.call(roomPeerId, localStream, { metadata: { name: myName } });
 
                     call.on('error', () => {
                         alert('部屋が見つかりませんでした。');
@@ -316,11 +328,24 @@
 
                     setupCallConnection(call);
 
-                    const conn = peer.connect(targetId);
+                    const conn = peer.connect(roomPeerId);
                     setupDataConnection(conn);
                 });
                 peer.on('error', () => {
                     alert('接続エラーが発生しました。');
+                });
+            }
+        }
+
+        // 途中で自分の名前を変更できる機能
+        function editMyName() {
+            const newName = prompt("新しい名前を入力してください:", myName);
+            if (newName && newName.trim() !== "") {
+                myName = newName.trim();
+                document.getElementById('my-nametag').textContent = myName + " (自分)";
+                // 接続中の全員に名前変更を通知する
+                connList.forEach(conn => {
+                    conn.send({ type: 'updateName', name: myName });
                 });
             }
         }
@@ -338,7 +363,7 @@
                     box.id = 'box_' + peerId;
                     box.innerHTML = `
                         <video id="video_${peerId}" autoplay playsinline></video>
-                        <div class="name-tag">${friendName}</div>
+                        <div class="name-tag" id="nametag_${peerId}">${friendName}</div>
                         <button class="kick-btn" onclick="kickUser('${peerId}')">×</button>
                     `;
                     container.appendChild(box);
@@ -353,6 +378,12 @@
             conn.on('data', (data) => {
                 if (data.type === 'chat') {
                     appendChat(data.name, data.message);
+                } else if (data.type === 'updateName') {
+                    // 相手の名前が変わったときの処理
+                    const tag = document.getElementById('nametag_' + conn.peer);
+                    if (tag) tag.textContent = data.name;
+                } else if (data.type === 'leave') {
+                    appendChat("システム", `${data.name}さんが退出しました`);
                 } else if (data.type === 'kick') {
                     alert('オーナーによって退出させられました。');
                     leaveRoom();
@@ -379,6 +410,10 @@
         }
 
         function leaveRoom() {
+            // 退出する旨をみんなに伝える
+            connList.forEach(conn => {
+                conn.send({ type: 'leave', name: myName });
+            });
             if (peer) peer.destroy();
             window.location.reload();
         }
