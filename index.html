@@ -64,7 +64,6 @@
             font-size: 13px;
         }
 
-        /* チャンネル情報エリアと変更ボタン */
         .channel-panel {
             margin: 10px 0;
             display: flex;
@@ -228,7 +227,6 @@
     </div>
 
     <div id="call-screen" class="screen">
-        <!-- チャンネル名表示 ＋ 変更ボタン -->
         <div class="channel-panel">
             <div class="channel-info" id="channel-display">チャンネル: -</div>
             <button class="small-btn" onclick="promptEditChannelName()">チャンネル名変更</button>
@@ -242,7 +240,6 @@
         </div>
 
         <div class="bottom-panel">
-            <!-- 名前の変更ボタンをコントロールに追加 -->
             <div class="controls" style="margin-bottom: 10px;">
                 <button class="small-btn" onclick="promptEditMyName()">名前を変更</button>
             </div>
@@ -363,7 +360,7 @@
             }
         }
 
-        // 安全な名前変更（カメラに触れない）
+        // ★ 自動リカバリー付き：名前変更
         function promptEditMyName() {
             const newName = prompt("新しい名前を入力してください:", myName);
             if (newName && newName.trim() !== "" && newName !== myName) {
@@ -373,10 +370,12 @@
                 connList.forEach(conn => {
                     if (conn.open) conn.send({ type: 'updateName', name: myName });
                 });
+                // 万が一のフリーズを防ぐため、1秒後にカメラが死んでないか自動チェックして復旧させる
+                autoRecoverCamera();
             }
         }
 
-        // 安全なチャンネル名変更（カメラに触れない）
+        // ★ 自動リカバリー付き：チャンネル名変更
         function promptEditChannelName() {
             const newChannel = prompt("新しいチャンネル名を入力してください:", currentChannelName);
             if (newChannel && newChannel.trim() !== "" && newChannel !== currentChannelName) {
@@ -386,7 +385,23 @@
                 connList.forEach(conn => {
                     if (conn.open) conn.send({ type: 'updateChannel', channel: currentChannelName });
                 });
+                autoRecoverCamera();
             }
+        }
+
+        // 万が一カメラが止まったときに自動で再起動をかける安全装置
+        function autoRecoverCamera() {
+            setTimeout(async () => {
+                const videoEl = document.getElementById('my-video');
+                if (!videoEl.srcObject || !localStream.active) {
+                    try {
+                        localStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: useFrontCamera ? 'user' : 'environment' }, audio: true });
+                        videoEl.srcObject = localStream;
+                    } catch (e) {
+                        console.log("リカバリー失敗");
+                    }
+                }
+            }, 500);
         }
 
         function setupCallConnection(call) {
