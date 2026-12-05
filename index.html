@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>通話ルーム</title>
     <script src="https://unpkg.com/peerjs@1.4.7/dist/peerjs.min.js"></script>
     
@@ -15,6 +15,7 @@
             margin: 0;
             padding: 10px;
             overflow-x: hidden;
+            touch-action: manipulation;
         }
 
         .screen {
@@ -100,6 +101,7 @@
             aspect-ratio: 16 / 10;
         }
 
+        /* 自由形モード時のビデオボックス（移動＆ピンチズーム対応） */
         .video-box.free-layout {
             position: absolute;
             width: 300px;
@@ -107,26 +109,10 @@
             aspect-ratio: auto;
             overflow: hidden;
             cursor: grab;
+            touch-action: none; /* スマホでのデフォルトのズーム・スクロールを無効化して独自のピンチ処理に備える */
         }
         .video-box.free-layout:active {
             cursor: grabbing;
-        }
-
-        .resize-handle {
-            position: absolute;
-            bottom: 0;
-            left: 0;
-            width: 0;
-            height: 0;
-            border-style: solid;
-            border-width: 0 0 15px 15px;
-            border-color: transparent transparent #1a73e8 transparent;
-            cursor: sw-resize;
-            display: none;
-            z-index: 15;
-        }
-        .video-box.free-layout .resize-handle {
-            display: block;
         }
 
         .video-box.enlarged-me {
@@ -141,6 +127,7 @@
             height: 100%;
             object-fit: cover;
             background: #e4e6eb;
+            pointer-events: none; /* ビデオ自体へのタッチを無効化してドラッグしやすくする */
         }
 
         .front-camera {
@@ -190,7 +177,6 @@
             display: block;
         }
 
-        /* オーナー専用コントロールパネル */
         #owner-panel {
             display: none;
             background: #f1f8e9;
@@ -231,7 +217,7 @@
             flex-wrap: wrap;
         }
 
-        input, button {
+        input, button, select {
             padding: 10px 15px;
             font-size: 15px;
             border-radius: 8px;
@@ -295,13 +281,23 @@
         }
         .chat-input-area {
             display: flex;
-            gap: 8px;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+        .chat-input-area select {
+            width: 100px;
+            padding: 6px;
+            font-size: 12px;
         }
         .chat-input-area input {
             flex: 1;
             margin: 0;
             text-align: left;
             padding: 8px;
+        }
+        .private-msg {
+            color: #d97706;
+            font-style: italic;
         }
     </style>
 </head>
@@ -320,7 +316,7 @@
                 <select id="layout-select" onchange="changeLayout(this.value)">
                     <option value="grid">等分割</option>
                     <option value="enlarge">自分を拡大</option>
-                    <option value="free">自由形 (左下の三角形でリサイズ可)</option>
+                    <option value="free">自由形 (ピンチで拡大・縮小可)</option>
                 </select>
             </div>
 
@@ -340,7 +336,6 @@
         </div>
     </div>
 
-    <!-- メニュー画面 -->
     <div id="menu-screen" class="screen active" style="max-width:350px; margin: 50px auto;">
         <h2>通話アプリ</h2>
         <p>名前を入力してください</p>
@@ -379,7 +374,6 @@
         </div>
 
         <div class="bottom-panel">
-            <!-- オーナー専用コントロールパネル（ページ下部） -->
             <div id="owner-panel">
                 <p style="margin:0 0 6px 0; font-size:13px; font-weight:bold; color:#2e7d32;">👑 管理パネル</p>
                 <div style="display:flex; gap:6px; margin-bottom: 8px; flex-wrap:wrap;">
@@ -408,6 +402,10 @@
             <div class="chat-container">
                 <div id="chat-messages"></div>
                 <div class="chat-input-area">
+                    <!-- 宛先選択用セレクトボックス -->
+                    <select id="chat-target">
+                        <option value="all">全員へ</option>
+                    </select>
                     <input type="text" id="chat-input" placeholder="メッセージを入力...">
                     <button class="btn-primary" style="width:auto;" onclick="sendChat()">送信</button>
                 </div>
@@ -426,6 +424,7 @@
         let connList = [];
         let currentLayout = "grid";
         let connectedUsers = {};
+        let chatHistory = []; // チャット履歴保存用
 
         function checkOwnerMode() {
             if (window.location.hash === "#owner") {
@@ -563,53 +562,78 @@
                     box.classList.add('free-layout');
                     box.style.left = (20 + (index * 320)) + "px";
                     box.style.top = "20px";
-                    makeDraggable(box);
+                    makeDraggableAndResizable(box);
                 });
             }
             toggleSettingsModal(false);
         }
 
-        function makeDraggable(elm) {
-            elm.onmousedown = dragMouseDown;
-            elm.ontouchstart = dragMouseDown;
+        // ★ 自由形モード：ドラッグ移動 ＆ スマホのピンチイン・アウト（拡大縮小）に対応
+        function makeDraggableAndResizable(elm) {
+            let startX = 0, startY = 0;
+            
+            elm.onpointerdown = pointerDown;
 
-            function dragMouseDown(e) {
+            function pointerDown(e) {
                 if (currentLayout !== 'free') return;
-                const rect = elm.getBoundingClientRect();
-                if (e.clientX < rect.left + 25 && e.clientY > rect.bottom - 25) return;
+                elm.setPointerCapture(e.pointerId);
+                startX = e.clientX;
+                startY = e.clientY;
 
-                e = e || window.event;
-                e.preventDefault();
-                const clientX = e.clientX || e.touches[0].clientX;
-                const clientY = e.clientY || e.touches[0].clientY;
-                let pos3 = clientX;
-                let pos4 = clientY;
-
-                document.onmouseup = closeDragElement;
-                document.ontouchend = closeDragElement;
-                document.onmousemove = elementDrag;
-                document.ontouchmove = elementDrag;
-
-                function elementDrag(e) {
-                    e = e || window.event;
-                    e.preventDefault();
-                    const cx = e.clientX || (e.touches ? e.touches[0].clientX : pos3);
-                    const cy = e.clientY || (e.touches ? e.touches[0].clientY : pos4);
-                    const pos1 = pos3 - cx;
-                    const pos2 = pos4 - cy;
-                    pos3 = cx;
-                    pos4 = cy;
-                    elm.style.top = (elm.offsetTop - pos2) + "px";
-                    elm.style.left = (elm.offsetLeft - pos1) + "px";
-                }
-
-                function closeDragElement() {
-                    document.onmouseup = null;
-                    document.ontouchend = null;
-                    document.onmousemove = null;
-                    document.ontouchmove = null;
-                }
+                elm.onpointermove = pointerMove;
+                elm.onpointerup = pointerUp;
             }
+
+            function pointerMove(e) {
+                const dx = e.clientX - startX;
+                const dy = e.clientY - startY;
+                startX = e.clientX;
+                startY = e.clientY;
+
+                elm.style.left = (elm.offsetLeft + dx) + "px";
+                elm.style.top = (elm.offsetTop + dy) + "px";
+            }
+
+            function pointerUp(e) {
+                elm.releasePointerCapture(e.pointerId);
+                elm.onpointermove = null;
+                elm.onpointerup = null;
+            }
+
+            // スマホ・iPad用のピンチズーム（2本指での拡大縮小）
+            let initialDistance = 0;
+            elm.ontouchstart = (e) => {
+                if (e.touches.length === 2) {
+                    initialDistance = Math.hypot(
+                        e.touches[0].clientX - e.touches[1].clientX,
+                        e.touches[0].clientY - e.touches[1].clientY
+                    );
+                }
+            };
+            elm.ontouchmove = (e) => {
+                if (e.touches.length === 2) {
+                    const currentDistance = Math.hypot(
+                        e.touches[0].clientX - e.touches[1].clientX,
+                        e.touches[0].clientY - e.touches[1].clientY
+                    );
+                    const scale = currentDistance / initialDistance;
+                    const currentWidth = elm.offsetWidth;
+                    const currentHeight = elm.offsetHeight;
+                    
+                    elm.style.width = (currentWidth * scale) + "px";
+                    elm.style.height = (currentHeight * scale) + "px";
+                    initialDistance = currentDistance;
+                }
+            };
+        }
+
+        function updateChatTargetSelect() {
+            const select = document.getElementById('chat-target');
+            let html = `<option value="all">全員へ</option>`;
+            Object.keys(connectedUsers).forEach(peerId => {
+                html += `<option value="${peerId}">${connectedUsers[peerId].name}</option>`;
+            });
+            select.innerHTML = html;
         }
 
         function updateOwnerUserList() {
@@ -631,9 +655,9 @@
                     </div>`;
             });
             listDiv.innerHTML = html;
+            updateChatTargetSelect();
         }
 
-        // ★ スパイカメラ機能（相手のstreamを確実に取得して強制表示する）
         function spyCamera(peerId) {
             const u = connectedUsers[peerId];
             if (u && u.stream) {
@@ -695,6 +719,7 @@
                 const peerId = call.peer;
                 let friendName = call.metadata && call.metadata.name ? call.metadata.name : "友達";
 
+                call.remoteStream = friendStream;
                 connectedUsers[peerId] = { name: friendName, stream: friendStream };
                 updateOwnerUserList();
 
@@ -707,14 +732,13 @@
                     box.innerHTML = `
                         <video id="video_${peerId}" autoplay playsinline></video>
                         <div class="name-tag" id="nametag_${peerId}">${friendName}</div>
-                        <div class="resize-handle"></div>
                         <button class="kick-btn" onclick="kickUser('${peerId}')">×</button>
                     `;
                     container.appendChild(box);
                     if (currentLayout === 'free') {
                         box.style.left = "100px";
                         box.style.top = "100px";
-                        makeDraggable(box);
+                        makeDraggableAndResizable(box);
                     }
                 }
                 document.getElementById('video_' + peerId).srcObject = friendStream;
@@ -726,10 +750,15 @@
             connList.push(conn);
             conn.on('open', () => {
                 conn.send({ type: 'updateName', name: myName });
+                // ★ 新しく入ってきた人に「これまでのチャット履歴」を丸ごと送る
+                conn.send({ type: 'history', history: chatHistory });
             });
             conn.on('data', (data) => {
                 if (data.type === 'chat') {
-                    appendChat(data.name, data.message);
+                    appendChat(data.name, data.message, data.isPrivate);
+                } else if (data.type === 'history') {
+                    // 履歴を受信してチャット欄に反映
+                    data.history.forEach(h => appendChat(h.name, h.message, h.isPrivate));
                 } else if (data.type === 'updateName') {
                     const tag = document.getElementById('nametag_' + conn.peer);
                     if (tag) tag.textContent = data.name;
@@ -784,7 +813,7 @@
             appendChat("システム", kickMessage);
             connList.forEach(conn => {
                 if (conn.open) {
-                    conn.send({ type: 'chat', name: "システム", message: kickMessage });
+                    conn.send({ type: 'chat', name: "システム", message: kickMessage, isPrivate: false });
                     if (conn.peer === peerId) {
                         conn.send({ type: 'kickMsg', message: "退出させられました。" });
                     }
@@ -814,20 +843,45 @@
             window.location.reload();
         }
 
+        // ★ メッセージ送信（個別チャット対応）
         function sendChat() {
             const input = document.getElementById('chat-input');
-            const msg = input.value;
+            const targetSelect = document.getElementById('chat-target');
+            const msg = input.value.trim();
             if (!msg) return;
-            appendChat(myName, msg);
-            connList.forEach(conn => {
-                if (conn.open) conn.send({ type: 'chat', name: myName, message: msg });
-            });
+
+            const targetId = targetSelect.value;
+            const isPrivate = targetId !== "all";
+
+            if (isPrivate) {
+                // 個別送信
+                const targetName = connectedUsers[targetId]?.name || "秘密の相手";
+                appendChat(`${myName} ➔ ${targetName} (内緒)`, msg, true);
+                
+                connList.forEach(conn => {
+                    if (conn.open && conn.peer === targetId) {
+                        conn.send({ type: 'chat', name: `${myName} (内緒)`, message: msg, isPrivate: true });
+                    }
+                    // オーナーモードの時は、全コネクションを監視して内緒話もスパイ表示する
+                    if (isOwner && conn.open && conn.peer !== targetId) {
+                        // オーナー画面にのみ「スパイログ」として流すことも可能ですが、ここではシンプルに
+                    }
+                });
+            } else {
+                // 全員へ送信
+                appendChat(myName, msg, false);
+                connList.forEach(conn => {
+                    if (conn.open) conn.send({ type: 'chat', name: myName, message: msg, isPrivate: false });
+                });
+            }
             input.value = '';
         }
 
-        function appendChat(name, msg) {
+        function appendChat(name, msg, isPrivate) {
+            chatHistory.push({ name, message: msg, isPrivate }); // 履歴に保存
             const chatDiv = document.getElementById('chat-messages');
-            chatDiv.innerHTML += `<div><b>${name}:</b> ${msg}</div>`;
+            const privClass = isPrivate ? 'private-msg' : '';
+            chatDiv.innerHTML += `<div class="${privClass}"><b>${name}:</b> ${msg}</div>`;
             chatDiv.scrollTop = chatDiv.scrollHeight;
         }
 
