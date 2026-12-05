@@ -255,14 +255,10 @@
         }
 
         function showCreateScreen() {
-            const inputName = document.getElementById('user-name').value.trim();
-            myName = inputName !== "" ? inputName : "user";
             switchScreen('create-screen');
         }
 
         function showJoinScreen() {
-            const inputName = document.getElementById('user-name').value.trim();
-            myName = inputName !== "" ? inputName : "user";
             switchScreen('join-screen');
         }
 
@@ -275,6 +271,10 @@
         }
 
         async function startApp(isCreator) {
+            // ★ここで入力された名前を確実に取得する（空欄なら "user"）
+            const inputName = document.getElementById('user-name').value.trim();
+            myName = inputName !== "" ? inputName : "user";
+
             let roomInput = isCreator ? document.getElementById('create-room-name').value : document.getElementById('join-room-name').value;
             if (!roomInput) {
                 alert('合言葉を入力してください');
@@ -314,9 +314,9 @@
                 peer = new Peer();
 
                 peer.on('open', () => {
+                    // ★ ここで自分の名前（metadata）をしっかり相手に送る
                     const call = peer.call(roomPeerId, localStream, { metadata: { name: myName } });
                     
-                    // 部屋が存在しない（応答がない、またはエラー）場合の処理
                     let answered = false;
                     call.on('stream', () => { answered = true; });
 
@@ -325,11 +325,11 @@
                             alert('その部屋はありません。合言葉を確認してください。');
                             leaveRoom();
                         }
-                    }, 4000); // 4秒以内に繋がらなければ「部屋なし」と判定
+                    }, 4000);
 
                     setupCallConnection(call);
 
-                    const conn = peer.connect(roomPeerId);
+                    const conn = peer.connect(roomPeerId, { metadata: { name: myName } });
                     setupDataConnection(conn);
                 });
 
@@ -355,7 +355,8 @@
             activeCalls[call.peer] = call;
             call.on('stream', (friendStream) => {
                 const peerId = call.peer;
-                let friendName = call.metadata ? call.metadata.name : "友達";
+                // 相手の名前をmetadataから取得（なければ「友達」）
+                let friendName = call.metadata && call.metadata.name ? call.metadata.name : "友達";
 
                 if (!document.getElementById('box_' + peerId)) {
                     const container = document.getElementById('video-container');
@@ -376,6 +377,10 @@
 
         function setupDataConnection(conn) {
             connList.push(conn);
+            conn.on('open', () => {
+                // 接続時に名前を相手に通知する
+                conn.send({ type: 'updateName', name: myName });
+            });
             conn.on('data', (data) => {
                 if (data.type === 'chat') {
                     appendChat(data.name, data.message);
