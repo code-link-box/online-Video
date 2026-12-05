@@ -53,7 +53,6 @@
             transform: scaleX(-1);
         }
 
-        /* 名前タグ（クリックして編集中にできる） */
         .name-tag {
             position: absolute;
             bottom: 8px;
@@ -178,7 +177,6 @@
 </head>
 <body id="body">
 
-    <!-- ① メニュー画面 -->
     <div id="menu-screen" class="screen active">
         <h2>通話アプリ</h2>
         <p>名前を入力してください</p>
@@ -187,7 +185,6 @@
         <button class="btn-success" onclick="showJoinScreen()">部屋に入る</button>
     </div>
 
-    <!-- ② 部屋作成画面 -->
     <div id="create-screen" class="screen">
         <h2>部屋を作成</h2>
         <p>作る部屋の「合言葉」を決めてください (日本語OK)</p>
@@ -197,7 +194,6 @@
         <button onclick="switchScreen('menu-screen')" style="background:#ccc; cursor:pointer;">戻る</button>
     </div>
 
-    <!-- ③ 部屋参加画面 -->
     <div id="join-screen" class="screen">
         <h2>部屋に参加</h2>
         <p>入る部屋の「合言葉」を入力してください</p>
@@ -207,12 +203,10 @@
         <button onclick="switchScreen('menu-screen')" style="background:#ccc; cursor:pointer;">戻る</button>
     </div>
 
-    <!-- ④ グリッド通話画面 -->
     <div id="call-screen" class="screen">
         <div id="video-container">
             <div class="video-box" id="my-box">
                 <video id="my-video" class="front-camera" autoplay playsinline muted></video>
-                <!-- クリックして名前を編集できるように変更 -->
                 <div class="name-tag" id="my-nametag" onclick="editMyName()" title="クリックして名前変更">user (自分)</div>
             </div>
         </div>
@@ -277,9 +271,13 @@
             switchScreen('join-screen');
         }
 
-        // 日本語の合言葉を安全なIDに変換する関数
-        function sanitizeRoomName(name) {
-            return "room_" + btoa(unescape(encodeURIComponent(name))).replace(/=/g, '');
+        // ★日本語の合言葉をPeerJSが絶対に怒らない安全な英数字（16進数）に完全変換する関数
+        function sanitizeRoomName(str) {
+            let hash = "";
+            for (let i = 0; i < str.length; i++) {
+                hash += str.charCodeAt(i).toString(16);
+            }
+            return "room_" + hash;
         }
 
         async function startApp(isCreator) {
@@ -337,13 +335,11 @@
             }
         }
 
-        // 途中で自分の名前を変更できる機能
         function editMyName() {
             const newName = prompt("新しい名前を入力してください:", myName);
             if (newName && newName.trim() !== "") {
                 myName = newName.trim();
                 document.getElementById('my-nametag').textContent = myName + " (自分)";
-                // 接続中の全員に名前変更を通知する
                 connList.forEach(conn => {
                     conn.send({ type: 'updateName', name: myName });
                 });
@@ -379,7 +375,6 @@
                 if (data.type === 'chat') {
                     appendChat(data.name, data.message);
                 } else if (data.type === 'updateName') {
-                    // 相手の名前が変わったときの処理
                     const tag = document.getElementById('nametag_' + conn.peer);
                     if (tag) tag.textContent = data.name;
                 } else if (data.type === 'leave') {
@@ -410,7 +405,6 @@
         }
 
         function leaveRoom() {
-            // 退出する旨をみんなに伝える
             connList.forEach(conn => {
                 conn.send({ type: 'leave', name: myName });
             });
