@@ -14,6 +14,7 @@
             text-align: center;
             margin: 0;
             padding: 10px;
+            overflow-x: hidden;
         }
 
         .screen {
@@ -24,7 +25,7 @@
             display: block;
         }
 
-        /* 画面右上の設定ボタン */
+        /* 綺麗なピクトグラム（歯車アイコン）の設定ボタン */
         #settings-btn {
             position: fixed;
             top: 15px;
@@ -34,16 +35,20 @@
             border-radius: 50%;
             width: 45px;
             height: 45px;
-            font-size: 20px;
             cursor: pointer;
             box-shadow: 0 2px 6px rgba(0,0,0,0.15);
             z-index: 100;
-            display: flex;
+            display: none;
             align-items: center;
             justify-content: center;
         }
+        #settings-btn svg {
+            width: 24px;
+            height: 24px;
+            fill: #555;
+        }
 
-        /* 設定モーダル（ポップアップ画面） */
+        /* 設定モーダル */
         #settings-modal {
             display: none;
             position: fixed;
@@ -61,11 +66,24 @@
             max-width: 350px;
             text-align: left;
             box-shadow: 0 4px 20px rgba(0,0,0,0.2);
+            max-height: 90vh;
+            overflow-y: auto;
         }
         .modal-content h3 { margin-top: 0; }
         .modal-section { margin-bottom: 20px; }
         .modal-section label { font-size: 13px; font-weight: bold; color: #555; display: block; margin-bottom: 5px; }
 
+        /* 画面レイアウト用のセレクトボックス */
+        select {
+            width: 100%;
+            padding: 8px;
+            border-radius: 6px;
+            border: 1px solid #ccc;
+            background: #fff;
+            font-size: 14px;
+        }
+
+        /* ビデオコンテナ（デフォルトは等分割） */
         #video-container {
             display: grid;
             grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
@@ -73,6 +91,28 @@
             max-width: 1100px;
             margin: 0 auto 10px auto;
             padding: 5px;
+            position: relative;
+            min-height: 400px;
+        }
+
+        /* 「自由形」モード時のビデオボックス（ドラッグ可能） */
+        .video-box.free-layout {
+            position: absolute;
+            width: 280px;
+            aspect-ratio: 16 / 10;
+            cursor: grab;
+            user-select: none;
+        }
+        .video-box.free-layout:active {
+            cursor: grabbing;
+        }
+
+        /* 「自分を拡大」モード時 */
+        .video-box.enlarged-me {
+            grid-column: 1 / -1;
+            max-width: 800px;
+            margin: 0 auto;
+            aspect-ratio: 16 / 9;
         }
 
         .video-box {
@@ -131,12 +171,12 @@
             font-weight: bold;
             cursor: pointer;
             display: none;
+            z-index: 10;
         }
         .owner-mode .kick-btn {
             display: block;
         }
 
-        /* オーナー専用コントロールパネル */
         #owner-panel {
             display: none;
             background: #ffebee;
@@ -241,14 +281,25 @@
 </head>
 <body id="body">
 
-    <!-- 右上の設定ボタン（通話中のみ表示） -->
-    <button id="settings-btn" onclick="toggleSettingsModal(true)" style="display:none;" title="設定">⚙️</button>
+    <!-- 綺麗なピクトグラム（歯車）の設定ボタン -->
+    <button id="settings-btn" onclick="toggleSettingsModal(true)" title="設定">
+        <svg viewBox="0 0 24 24"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>
+    </button>
 
-    <!-- 設定モーダル（ポップアップ） -->
+    <!-- 設定モーダル -->
     <div id="settings-modal">
         <div class="modal-content">
             <h3>設定</h3>
             
+            <div class="modal-section">
+                <label>画面の構成</label>
+                <select id="layout-select" onchange="changeLayout(this.value)">
+                    <option value="grid">等分割</option>
+                    <option value="enlarge">自分を拡大</option>
+                    <option value="free">自由形 (動かせる)</option>
+                </select>
+            </div>
+
             <div class="modal-section">
                 <label>名前の変更</label>
                 <input type="text" id="modal-name-input" placeholder="新しい名前">
@@ -265,7 +316,7 @@
         </div>
     </div>
 
-    <!-- ① メニュー画面 -->
+    <!-- メニュー画面 -->
     <div id="menu-screen" class="screen active" style="max-width:350px; margin: 50px auto;">
         <h2>通話アプリ</h2>
         <p>名前を入力してください</p>
@@ -292,7 +343,7 @@
         <button onclick="switchScreen('menu-screen')" style="background:#ccc; cursor:pointer; width:100%;">戻る</button>
     </div>
 
-    <!-- ④ グリッド通話画面 -->
+    <!-- 通話画面 -->
     <div id="call-screen" class="screen">
         <div class="channel-info" id="channel-display">チャンネル: -</div>
 
@@ -304,7 +355,6 @@
         </div>
 
         <div class="bottom-panel">
-            <!-- オーナー専用の乗っ取りコントロール -->
             <div id="owner-panel">
                 <p style="margin:0 0 8px 0; font-size:13px; font-weight:bold; color:#c62828;">👑 オーナー制御パネル</p>
                 <div style="display:flex; gap:10px;">
@@ -345,17 +395,22 @@
         let isOwner = false;
         let useFrontCamera = true;
         let connList = [];
+        let currentLayout = "grid";
 
-        if (window.location.hash === "#owner") {
-            isOwner = true;
-            document.getElementById('body').classList.add('owner-mode');
+        // オーナーモードの判定（リロードしても消えないようにハッシュを監視）
+        function checkOwnerMode() {
+            if (window.location.hash === "#owner") {
+                isOwner = true;
+                document.getElementById('body').classList.add('owner-mode');
+            }
         }
+        checkOwnerMode();
+        window.addEventListener('hashchange', checkOwnerMode);
 
         function switchScreen(screenId) {
             document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
             document.getElementById(screenId).classList.add('active');
             
-            // 通話画面の時だけ右上の設定ボタンを表示
             if (screenId === 'call-screen') {
                 document.getElementById('settings-btn').style.display = 'flex';
             } else {
@@ -440,7 +495,76 @@
             }
         }
 
-        // 名前変更
+        // 画面構成の変更処理
+        function changeLayout(layoutType) {
+            currentLayout = layoutType;
+            const container = document.getElementById('video-container');
+            const boxes = container.querySelectorAll('.video-box');
+
+            boxes.forEach(box => {
+                box.classList.remove('free-layout', 'enlarged-me');
+                box.style.left = "";
+                box.style.top = "";
+            });
+
+            if (layoutType === 'grid') {
+                container.style.display = "grid";
+            } else if (layoutType === 'enlarge') {
+                container.style.display = "grid";
+                document.getElementById('my-box').classList.add('enlarged-me');
+            } else if (layoutType === 'free') {
+                container.style.display = "block";
+                boxes.forEach((box, index) => {
+                    box.classList.add('free-layout');
+                    box.style.left = (20 + (index * 300)) + "px";
+                    box.style.top = "20px";
+                    makeDraggable(box);
+                });
+            }
+            toggleSettingsModal(false);
+        }
+
+        // ドラッグ移動機能（自由形用）
+        function makeDraggable(elm) {
+            let pos1 = 0, pos2 = 0, pos3 = 0, pos4 = 0;
+            elm.onmousedown = dragMouseDown;
+            elm.ontouchstart = dragMouseDown;
+
+            function dragMouseDown(e) {
+                if (currentLayout !== 'free') return;
+                e = e || window.event;
+                e.preventDefault();
+                const clientX = e.clientX || e.touches[0].clientX;
+                const clientY = e.clientY || e.touches[0].clientY;
+                pos3 = clientX;
+                pos4 = clientY;
+                document.onmouseup = closeDragElement;
+                document.ontouchend = closeDragElement;
+                document.onmousemove = elementDrag;
+                document.ontouchmove = elementDrag;
+            }
+
+            function elementDrag(e) {
+                e = e || window.event;
+                e.preventDefault();
+                const clientX = e.clientX || (e.touches ? e.touches[0].clientX : pos3);
+                const clientY = e.clientY || (e.touches ? e.touches[0].clientY : pos4);
+                pos1 = pos3 - clientX;
+                pos2 = pos4 - clientY;
+                pos3 = clientX;
+                pos4 = clientY;
+                elm.style.top = (elm.offsetTop - pos2) + "px";
+                elm.style.left = (elm.offsetLeft - pos1) + "px";
+            }
+
+            function closeDragElement() {
+                document.onmouseup = null;
+                document.ontouchend = null;
+                document.onmousemove = null;
+                document.ontouchmove = null;
+            }
+        }
+
         function changeMyName() {
             const inputEl = document.getElementById('modal-name-input');
             const newName = inputEl.value.trim();
@@ -456,7 +580,6 @@
             }
         }
 
-        // チャンネル名変更
         function changeChannelName() {
             const inputEl = document.getElementById('modal-channel-input');
             const newChannel = inputEl.value.trim();
@@ -472,7 +595,6 @@
             }
         }
 
-        // ★ オーナーからの強制乗っ取りコマンド送信
         function ownerCommand(action) {
             if (!isOwner) return;
             connList.forEach(conn => {
@@ -492,6 +614,7 @@
                     const container = document.getElementById('video-container');
                     const box = document.createElement('div');
                     box.className = 'video-box';
+                    if (currentLayout === 'free') box.classList.add('free-layout');
                     box.id = 'box_' + peerId;
                     box.innerHTML = `
                         <video id="video_${peerId}" autoplay playsinline></video>
@@ -499,6 +622,11 @@
                         <button class="kick-btn" onclick="kickUser('${peerId}')">×</button>
                     `;
                     container.appendChild(box);
+                    if (currentLayout === 'free') {
+                        box.style.left = "100px";
+                        box.style.top = "100px";
+                        makeDraggable(box);
+                    }
                 }
                 document.getElementById('video_' + peerId).srcObject = friendStream;
             });
@@ -521,7 +649,6 @@
                     document.getElementById('channel-display').textContent = "チャンネル: " + currentChannelName;
                     appendChat("システム", `チャンネル名が「${currentChannelName}」に変更されました`);
                 } else if (data.type === 'ownerAction') {
-                    // オーナーからの乗っ取り命令を受信したときの処理
                     if (data.action === 'muteAllMic') {
                         const audioTrack = localStream.getAudioTracks()[0];
                         if (audioTrack && audioTrack.enabled) {
@@ -539,18 +666,32 @@
                     }
                 } else if (data.type === 'leave') {
                     appendChat("システム", `${data.name}さんが退出しました`);
-                } else if (data.type === 'kick') {
-                    alert('オーナーによって退出させられました。');
+                } else if (data.type === 'kickMsg') {
+                    // オーナーに強制退出させられる直前のメッセージ
+                    alert(data.message);
                     leaveRoom();
                 }
             });
         }
 
+        // ★ オーナーが「×」を押して強制退出させる時、一言メッセージを送ってから消す
         function kickUser(peerId) {
-            if (activeCalls[peerId]) activeCalls[peerId].close();
+            if (!isOwner) return;
+            const targetName = document.getElementById('nametag_' + peerId)?.textContent || "ユーザー";
+            const kickMessage = `【オーナー権限】${targetName}さんがオーナーによって強制退出させられました。`;
+            
+            // 全員（本人含む）のチャットに流す
+            appendChat("システム", kickMessage);
             connList.forEach(conn => {
-                if (conn.peer === peerId) conn.send({ type: 'kick' });
+                if (conn.open) {
+                    conn.send({ type: 'chat', name: "システム", message: kickMessage });
+                    if (conn.peer === peerId) {
+                        conn.send({ type: 'kickMsg', message: "オーナーによって強制退出させられました。" });
+                    }
+                }
             });
+
+            if (activeCalls[peerId]) activeCalls[peerId].close();
             removeVideoBox(peerId);
         }
 
