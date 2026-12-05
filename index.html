@@ -25,7 +25,6 @@
             display: block;
         }
 
-        /* 綺麗なピクトグラムの設定ボタン */
         #settings-btn {
             position: fixed;
             top: 15px;
@@ -48,7 +47,6 @@
             fill: #555;
         }
 
-        /* 設定モーダル */
         #settings-modal {
             display: none;
             position: fixed;
@@ -102,18 +100,35 @@
             aspect-ratio: 16 / 10;
         }
 
-        /* 「自由形」モード時のビデオボックス（移動可能＆リサイズ可能） */
+        /* 自由形モード時のビデオボックス（移動可能） */
         .video-box.free-layout {
             position: absolute;
             width: 300px;
             height: 187px;
             aspect-ratio: auto;
-            resize: both; /* 右下を引っ張って大きさを変えられる */
             overflow: hidden;
             cursor: grab;
         }
         .video-box.free-layout:active {
             cursor: grabbing;
+        }
+
+        /* 左下の三角形リサイズハンドル */
+        .resize-handle {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 0;
+            height: 0;
+            border-style: solid;
+            border-width: 0 0 15px 15px;
+            border-color: transparent transparent #1a73e8 transparent;
+            cursor: sw-resize;
+            display: none;
+            z-index: 15;
+        }
+        .video-box.free-layout .resize-handle {
+            display: block;
         }
 
         .video-box.enlarged-me {
@@ -143,7 +158,7 @@
             padding: 4px 10px;
             border-radius: 6px;
             font-size: 13px;
-            pointer-events: none; /* リサイズ時に邪魔にならないように */
+            pointer-events: none;
         }
 
         .channel-info {
@@ -171,22 +186,34 @@
             font-weight: bold;
             cursor: pointer;
             display: none;
-            z-index: 10;
+            z-index: 20;
         }
         .owner-mode .kick-btn {
             display: block;
         }
 
+        /* オーナー専用コントロールパネル（ページ下部） */
         #owner-panel {
             display: none;
             background: #ffebee;
             border: 1px solid #ffcdd2;
-            padding: 10px;
+            padding: 12px;
             border-radius: 8px;
-            margin-bottom: 15px;
+            margin-bottom: 12px;
+            text-align: left;
         }
         .owner-mode #owner-panel {
             display: block;
+        }
+        .user-list-item {
+            font-size: 13px;
+            background: #fff;
+            padding: 4px 8px;
+            border-radius: 4px;
+            margin: 4px 0;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
         }
 
         .bottom-panel {
@@ -227,7 +254,8 @@
         .btn-primary { background-color: #1a73e8; color: white; cursor: pointer; width: 100%; }
         .btn-success { background-color: #34a853; color: white; cursor: pointer; width: 100%; }
         .btn-danger { background-color: #ff3b30; color: white; cursor: pointer; }
-        .btn-warning { background-color: #f9ab00; color: white; cursor: pointer; width: 100%; font-size: 13px; padding: 8px; margin-top: 5px;}
+        .btn-warning { background-color: #f9ab00; color: white; cursor: pointer; font-size: 12px; padding: 6px 10px; border-radius: 6px;}
+        .btn-spy { background-color: #7c3aed; color: white; cursor: pointer; font-size: 12px; padding: 6px 10px; border-radius: 6px;}
         
         .control-btn {
             background-color: #ffffff;
@@ -294,7 +322,7 @@
                 <select id="layout-select" onchange="changeLayout(this.value)">
                     <option value="grid">等分割</option>
                     <option value="enlarge">自分を拡大</option>
-                    <option value="free">自由形 (動かせてリサイズも可)</option>
+                    <option value="free">自由形 (左下の三角形でリサイズ可)</option>
                 </select>
             </div>
 
@@ -353,11 +381,16 @@
         </div>
 
         <div class="bottom-panel">
+            <!-- オーナー専用コントロールパネル（ページ下部） -->
             <div id="owner-panel">
-                <p style="margin:0 0 8px 0; font-size:13px; font-weight:bold; color:#c62828;">👑 オーナー制御パネル</p>
-                <div style="display:flex; gap:10px;">
-                    <button class="btn-warning" onclick="ownerCommand('muteAllMic')">全員のマイクを強制ミュート</button>
-                    <button class="btn-warning" onclick="ownerCommand('camOffAll')">全員のカメラを強制オフ</button>
+                <p style="margin:0 0 6px 0; font-size:13px; font-weight:bold; color:#c62828;">👑 オーナー制御パネル</p>
+                <div style="display:flex; gap:10px; margin-bottom: 8px;">
+                    <button class="btn-warning" onclick="ownerCommand('muteAllMic')">全員のマイクミュート</button>
+                    <button class="btn-warning" onclick="ownerCommand('camOffAll')">全員のカメラオフ</button>
+                </div>
+                <p style="margin:8px 0 4px 0; font-size:12px; font-weight:bold; color:#555;">参加中ユーザー一覧 & スパイ視点:</p>
+                <div id="owner-user-list">
+                    <!-- 動的に参加者リストが表示されます -->
                 </div>
             </div>
 
@@ -394,6 +427,7 @@
         let useFrontCamera = true;
         let connList = [];
         let currentLayout = "grid";
+        let connectedUsers = {}; // 接続中のユーザー情報を管理 { peerId: { name: "...", stream: ... } }
 
         function checkOwnerMode() {
             if (window.location.hash === "#owner") {
@@ -404,7 +438,6 @@
         checkOwnerMode();
         window.addEventListener('hashchange', checkOwnerMode);
 
-        // ★ ページ読み込み時にストレージをチェックして自動復帰
         window.addEventListener('DOMContentLoaded', () => {
             const savedChannel = localStorage.getItem('auto_channel');
             const savedName = localStorage.getItem('auto_name');
@@ -417,7 +450,6 @@
                 } else {
                     document.getElementById('join-room-name').value = savedChannel;
                 }
-                // 自動で再入室を実行
                 startApp(isCreator, true);
             }
         });
@@ -460,7 +492,6 @@
             currentChannelName = roomInput;
             const roomPeerId = sanitizeRoomName(currentChannelName);
 
-            // 自動復帰用に記憶
             localStorage.setItem('auto_channel', currentChannelName);
             localStorage.setItem('auto_name', myName);
             localStorage.setItem('auto_isCreator', isCreator);
@@ -515,7 +546,6 @@
             }
         }
 
-        // 画面構成の変更（自由形でのリサイズ・移動に対応）
         function changeLayout(layoutType) {
             currentLayout = layoutType;
             const container = document.getElementById('video-container');
@@ -546,48 +576,84 @@
             toggleSettingsModal(false);
         }
 
-        // ドラッグ移動（リサイズ中のクリックは無視する安全設計）
+        // ドラッグ＆左下リサイズ機能
         function makeDraggable(elm) {
-            let pos1 = 0, pos2 = 0, pos3 = 0, pos4 = 0;
             elm.onmousedown = dragMouseDown;
             elm.ontouchstart = dragMouseDown;
 
             function dragMouseDown(e) {
                 if (currentLayout !== 'free') return;
-                // 右下のリサイズハンドル付近をクリックした場合はドラッグを発動させない
+                
+                // 左下のリサイズハンドルが押された場合はドラッグさせない
                 const rect = elm.getBoundingClientRect();
-                if (e.clientX > rect.right - 25 && e.clientY > rect.bottom - 25) return;
+                if (e.clientX < rect.left + 25 && e.clientY > rect.bottom - 25) return;
 
                 e = e || window.event;
                 e.preventDefault();
                 const clientX = e.clientX || e.touches[0].clientX;
                 const clientY = e.clientY || e.touches[0].clientY;
-                pos3 = clientX;
-                pos4 = clientY;
+                let pos3 = clientX;
+                let pos4 = clientY;
+
                 document.onmouseup = closeDragElement;
                 document.ontouchend = closeDragElement;
                 document.onmousemove = elementDrag;
                 document.ontouchmove = elementDrag;
-            }
 
-            function elementDrag(e) {
-                e = e || window.event;
-                e.preventDefault();
-                const clientX = e.clientX || (e.touches ? e.touches[0].clientX : pos3);
-                const clientY = e.clientY || (e.touches ? e.touches[0].clientY : pos4);
-                pos1 = pos3 - clientX;
-                pos2 = pos4 - clientY;
-                pos3 = clientX;
-                pos4 = clientY;
-                elm.style.top = (elm.offsetTop - pos2) + "px";
-                elm.style.left = (elm.offsetLeft - pos1) + "px";
-            }
+                function elementDrag(e) {
+                    e = e || window.event;
+                    e.preventDefault();
+                    const cx = e.clientX || (e.touches ? e.touches[0].clientX : pos3);
+                    const cy = e.clientY || (e.touches ? e.touches[0].clientY : pos4);
+                    const pos1 = pos3 - cx;
+                    const pos2 = pos4 - cy;
+                    pos3 = cx;
+                    pos4 = cy;
+                    elm.style.top = (elm.offsetTop - pos2) + "px";
+                    elm.style.left = (elm.offsetLeft - pos1) + "px";
+                }
 
-            function closeDragElement() {
-                document.onmouseup = null;
-                document.ontouchend = null;
-                document.onmousemove = null;
-                document.ontouchmove = null;
+                function closeDragElement() {
+                    document.onmouseup = null;
+                    document.ontouchend = null;
+                    document.onmousemove = null;
+                    document.ontouchmove = null;
+                }
+            }
+        }
+
+        function updateOwnerUserList() {
+            if (!isOwner) return;
+            const listDiv = document.getElementById('owner-user-list');
+            listDiv.innerHTML = "";
+            
+            // 自分を追加
+            let html = `<div class="user-list-item"><span>${myName} (自分 - オーナー)</span></div>`;
+            
+            // 参加者を追加
+            Object.keys(connectedUsers).forEach(peerId => {
+                const u = connectedUsers[peerId];
+                html += `
+                    <div class="user-list-item">
+                        <span>${u.name}</span>
+                        <div>
+                            <button class="btn-spy" onclick="spyCamera('${peerId}')">強制カメラON</button>
+                            <button class="btn-warning" onclick="kickUser('${peerId}')" style="padding:4px 8px; font-size:11px;">キック</button>
+                        </div>
+                    </div>`;
+            });
+            listDiv.innerHTML = html;
+        }
+
+        // ★ オーナーのスパイ機能（相手のカメラを強制的に映し出す）
+        function spyCamera(peerId) {
+            const call = activeCalls[peerId];
+            if (call && call.remoteStream) {
+                const videoEl = document.getElementById('video_' + peerId);
+                videoEl.srcObject = call.remoteStream;
+                alert(`${connectedUsers[peerId]?.name || 'ユーザー'}のカメラ映像をスパイ視点で映しました！`);
+            } else {
+                alert('映像を取得できませんでした。');
             }
         }
 
@@ -604,6 +670,7 @@
                 });
                 inputEl.value = "";
                 toggleSettingsModal(false);
+                updateOwnerUserList();
             }
         }
 
@@ -638,6 +705,9 @@
                 const peerId = call.peer;
                 let friendName = call.metadata && call.metadata.name ? call.metadata.name : "友達";
 
+                connectedUsers[peerId] = { name: friendName, stream: friendStream };
+                updateOwnerUserList();
+
                 if (!document.getElementById('box_' + peerId)) {
                     const container = document.getElementById('video-container');
                     const box = document.createElement('div');
@@ -647,6 +717,7 @@
                     box.innerHTML = `
                         <video id="video_${peerId}" autoplay playsinline></video>
                         <div class="name-tag" id="nametag_${peerId}">${friendName}</div>
+                        <div class="resize-handle"></div>
                         <button class="kick-btn" onclick="kickUser('${peerId}')">×</button>
                     `;
                     container.appendChild(box);
@@ -672,6 +743,8 @@
                 } else if (data.type === 'updateName') {
                     const tag = document.getElementById('nametag_' + conn.peer);
                     if (tag) tag.textContent = data.name;
+                    if (connectedUsers[conn.peer]) connectedUsers[conn.peer].name = data.name;
+                    updateOwnerUserList();
                 } else if (data.type === 'updateChannel') {
                     currentChannelName = data.channel;
                     localStorage.setItem('auto_channel', currentChannelName);
@@ -695,6 +768,7 @@
                     }
                 } else if (data.type === 'leave') {
                     appendChat("システム", `${data.name}さんが退出しました`);
+                    removeVideoBox(conn.peer);
                 } else if (data.type === 'kickMsg') {
                     alert(data.message);
                     leaveRoom();
@@ -704,7 +778,7 @@
 
         function kickUser(peerId) {
             if (!isOwner) return;
-            const targetName = document.getElementById('nametag_' + peerId)?.textContent || "ユーザー";
+            const targetName = connectedUsers[peerId]?.name || "ユーザー";
             const kickMessage = `【オーナー権限】${targetName}さんがオーナーによって強制退出させられました。`;
             
             appendChat("システム", kickMessage);
@@ -725,10 +799,11 @@
             const box = document.getElementById('box_' + peerId);
             if (box) box.remove();
             delete activeCalls[peerId];
+            delete connectedUsers[peerId];
+            updateOwnerUserList();
         }
 
         function leaveRoom() {
-            // 退出時は自動復帰の記憶を消す
             localStorage.removeItem('auto_channel');
             localStorage.removeItem('auto_name');
             localStorage.removeItem('auto_isCreator');
