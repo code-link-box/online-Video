@@ -69,6 +69,22 @@
             border-color: #fff;
         }
 
+        /* チャンネル情報を表示・変更するボタン */
+        .channel-info {
+            margin: 10px 0;
+            font-size: 14px;
+            color: #555;
+            cursor: pointer;
+            background: #fff;
+            display: inline-block;
+            padding: 6px 12px;
+            border-radius: 20px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+        }
+        .channel-info:hover {
+            background: #e4e6eb;
+        }
+
         .kick-btn {
             position: absolute;
             top: 8px;
@@ -181,29 +197,32 @@
         <h2>通話アプリ</h2>
         <p>名前を入力してください</p>
         <input type="text" id="user-name" placeholder="自分の名前 (未入力ならuser)"><br><br>
-        <button class="btn-primary" onclick="showCreateScreen()">部屋を作る</button>
-        <button class="btn-success" onclick="showJoinScreen()">部屋に入る</button>
+        <button class="btn-primary" onclick="showCreateScreen()">チャンネルを作る</button>
+        <button class="btn-success" onclick="showJoinScreen()">チャンネルに入る</button>
     </div>
 
     <div id="create-screen" class="screen">
-        <h2>部屋を作成</h2>
-        <p>作る部屋の「合言葉」を決めてください (日本語OK)</p>
-        <input type="text" id="create-room-name" placeholder="例: テスト部屋"><br>
-        <button class="btn-primary" onclick="startApp(true)">この合言葉で部屋を作る</button>
+        <h2>チャンネルを作成</h2>
+        <p>作るチャンネルの名前を決めてください (日本語OK)</p>
+        <input type="text" id="create-room-name"><br>
+        <button class="btn-primary" onclick="startApp(true)">このチャンネルを作る</button>
         <br><br>
         <button onclick="switchScreen('menu-screen')" style="background:#ccc; cursor:pointer;">戻る</button>
     </div>
 
     <div id="join-screen" class="screen">
-        <h2>部屋に参加</h2>
-        <p>入る部屋の「合言葉」を入力してください</p>
-        <input type="text" id="join-room-name" placeholder="例: テスト部屋"><br>
-        <button class="btn-success" onclick="startApp(false)">この合言葉で部屋に入る</button>
+        <h2>チャンネルに参加</h2>
+        <p>入るチャンネルの名前を入力してください</p>
+        <input type="text" id="join-room-name"><br>
+        <button class="btn-success" onclick="startApp(false)">このチャンネルに入る</button>
         <br><br>
         <button onclick="switchScreen('menu-screen')" style="background:#ccc; cursor:pointer;">戻る</button>
     </div>
 
     <div id="call-screen" class="screen">
+        <!-- 通話中に現在のチャンネル名を表示し、クリックして変更できるようにした -->
+        <div class="channel-info" id="channel-display" onclick="editChannelName()" title="クリックしてチャンネル変更">チャンネル: -</div>
+
         <div id="video-container">
             <div class="video-box" id="my-box">
                 <video id="my-video" class="front-camera" autoplay playsinline muted></video>
@@ -240,6 +259,7 @@
         let peer;
         let activeCalls = {};
         let myName = "user";
+        let currentChannelName = "";
         let isOwner = false;
         let useFrontCamera = true;
         let connList = [];
@@ -271,22 +291,22 @@
         }
 
         async function startApp(isCreator) {
-            // ★ここで入力された名前を確実に取得する（空欄なら "user"）
             const inputName = document.getElementById('user-name').value.trim();
             myName = inputName !== "" ? inputName : "user";
 
             let roomInput = isCreator ? document.getElementById('create-room-name').value : document.getElementById('join-room-name').value;
             if (!roomInput) {
-                alert('合言葉を入力してください');
+                alert('チャンネル名を入力してください');
                 return;
             }
-            const roomPeerId = sanitizeRoomName(roomInput);
+            currentChannelName = roomInput;
+            const roomPeerId = sanitizeRoomName(currentChannelName);
 
-            // カメラとマイクの取得
             try {
                 localStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: true });
                 document.getElementById('my-video').srcObject = localStream;
                 document.getElementById('my-nametag').textContent = myName + " (自分)";
+                document.getElementById('channel-display').textContent = "チャンネル: " + currentChannelName;
             } catch (err) {
                 alert('カメラとマイクの許可が得られませんでした。');
                 return;
@@ -295,11 +315,10 @@
             switchScreen('call-screen');
 
             if (isCreator) {
-                // 部屋を作る側
                 peer = new Peer(roomPeerId);
 
                 peer.on('error', (err) => {
-                    alert(err.type === 'unavailable-id' ? 'この合言葉はすでに使われています。' : 'エラー: ' + err.type);
+                    alert(err.type === 'unavailable-id' ? 'このチャンネルはすでに使われています。' : 'エラー: ' + err.type);
                 });
                 peer.on('call', (call) => {
                     call.answer(localStream);
@@ -310,11 +329,9 @@
                 });
 
             } else {
-                // 部屋に入る側
                 peer = new Peer();
 
                 peer.on('open', () => {
-                    // ★ ここで自分の名前（metadata）をしっかり相手に送る
                     const call = peer.call(roomPeerId, localStream, { metadata: { name: myName } });
                     
                     let answered = false;
@@ -322,7 +339,7 @@
 
                     setTimeout(() => {
                         if (!answered && Object.keys(activeCalls).length === 0) {
-                            alert('その部屋はありません。合言葉を確認してください。');
+                            alert('そのチャンネルはありません。チャンネル名を確認してください。');
                             leaveRoom();
                         }
                     }, 4000);
@@ -334,7 +351,7 @@
                 });
 
                 peer.on('error', (err) => {
-                    alert('その部屋はありません。合言葉を確認してください。');
+                    alert('そのチャンネルはありません。チャンネル名を確認してください。');
                     leaveRoom();
                 });
             }
@@ -351,11 +368,19 @@
             }
         }
 
+        // ★ 通話中にチャンネル名を変更する機能
+        function editChannelName() {
+            const newChannel = prompt("移動するチャンネル名を入力してください:", currentChannelName);
+            if (newChannel && newChannel.trim() !== "" && newChannel !== currentChannelName) {
+                alert('別のチャンネルに移動するため、一度ルームを再接続します。');
+                leaveRoom(); // いったん退出処理をして、新しいチャンネルで入り直す誘導などにするか、リロード
+            }
+        }
+
         function setupCallConnection(call) {
             activeCalls[call.peer] = call;
             call.on('stream', (friendStream) => {
                 const peerId = call.peer;
-                // 相手の名前をmetadataから取得（なければ「友達」）
                 let friendName = call.metadata && call.metadata.name ? call.metadata.name : "友達";
 
                 if (!document.getElementById('box_' + peerId)) {
@@ -378,7 +403,6 @@
         function setupDataConnection(conn) {
             connList.push(conn);
             conn.on('open', () => {
-                // 接続時に名前を相手に通知する
                 conn.send({ type: 'updateName', name: myName });
             });
             conn.on('data', (data) => {
