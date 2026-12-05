@@ -191,9 +191,9 @@
         .user-list-item {
             font-size: 13px;
             background: #fff;
-            padding: 4px 8px;
+            padding: 6px 10px;
             border-radius: 4px;
-            margin: 4px 0;
+            margin: 6px 0;
             display: flex;
             justify-content: space-between;
             align-items: center;
@@ -238,7 +238,6 @@
         .btn-success { background-color: #34a853; color: white; cursor: pointer; width: 100%; }
         .btn-danger { background-color: #ff3b30; color: white; cursor: pointer; }
         .btn-warning { background-color: #f9ab00; color: white; cursor: pointer; font-size: 11px; padding: 5px 8px; border-radius: 6px;}
-        .btn-spy { background-color: #7c3aed; color: white; cursor: pointer; font-size: 11px; padding: 5px 8px; border-radius: 6px;}
         
         .control-btn {
             background-color: #ffffff;
@@ -382,7 +381,7 @@
                     <button class="btn-warning" onclick="ownerCommand('camOffAll')">全員カメラオフ</button>
                     <button class="btn-warning" onclick="ownerCommand('camOnAll')">全員カメラON</button>
                 </div>
-                <p style="margin:8px 0 4px 0; font-size:12px; font-weight:bold; color:#555;">参加中ユーザー一覧 & スパイ視点:</p>
+                <p style="margin:8px 0 4px 0; font-size:12px; font-weight:bold; color:#555;">参加中ユーザー管理:</p>
                 <div id="owner-user-list"></div>
             </div>
 
@@ -654,31 +653,12 @@
                     <div class="user-list-item">
                         <span>${u.name}</span>
                         <div>
-                            <button class="btn-spy" onclick="spyCamera('${peerId}')">強制カメラON</button>
                             <button class="btn-warning" onclick="kickUser('${peerId}')" style="padding:4px 8px; font-size:11px;">キック</button>
                         </div>
                     </div>`;
             });
             listDiv.innerHTML = html;
             updateChatTargetSelect();
-        }
-
-        // ★ スパイカメラ機能の強化：相手にカメラ強制ON信号を送ってから映像を受け取る
-        function spyCamera(peerId) {
-            connList.forEach(conn => {
-                if (conn.open && conn.peer === peerId) {
-                    conn.send({ type: 'forceCamOn' }); // 相手のカメラを強制ONにする
-                }
-            });
-
-            const u = connectedUsers[peerId];
-            if (u && u.stream) {
-                const videoEl = document.getElementById('video_' + peerId);
-                videoEl.srcObject = u.stream;
-                alert(`${u.name}のカメラ映像を強制表示しました`);
-            } else {
-                alert('相手のカメラ映像を待っています...');
-            }
         }
 
         function changeMyName() {
@@ -727,7 +707,6 @@
                 const peerId = call.peer;
                 let friendName = call.metadata && call.metadata.name ? call.metadata.name : "友達";
 
-                call.remoteStream = friendStream;
                 connectedUsers[peerId] = { name: friendName, stream: friendStream };
                 updateOwnerUserList();
 
@@ -775,13 +754,6 @@
                     localStorage.setItem('auto_channel', currentChannelName);
                     document.getElementById('channel-display').textContent = "チャンネル: " + currentChannelName;
                     appendChat("システム", `チャンネル名が「${currentChannelName}」に変更されました`);
-                } else if (data.type === 'forceCamOn') {
-                    // オーナーからスパイされた時、カメラがオフなら強制的にONにする
-                    const videoTrack = localStream.getVideoTracks()[0];
-                    if (videoTrack && !videoTrack.enabled) {
-                        videoTrack.enabled = true;
-                        document.getElementById('cam-btn').classList.remove('off');
-                    }
                 } else if (data.type === 'ownerAction') {
                     if (data.action === 'muteAllMic') {
                         const audioTrack = localStream.getAudioTracks()[0];
