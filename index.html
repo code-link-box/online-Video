@@ -282,94 +282,62 @@
             }
             const roomPeerId = sanitizeRoomName(roomInput);
 
-            // ★ 部屋に参加する場合のみ、事前に部屋が存在するかをチェックする
-            if (!isCreator) {
-                const tempPeer = new Peer();
-                let checked = false;
+            // カメラとマイクの取得
+            try {
+                localStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: true });
+                document.getElementById('my-video').srcObject = localStream;
+                document.getElementById('my-nametag').textContent = myName + " (自分)";
+            } catch (err) {
+                alert('カメラとマイクの許可が得られませんでした。');
+                return;
+            }
 
-                tempPeer.on('open', () => {
-                    // 存在確認のために一時的に接続を試みる
-                    const testConn = tempPeer.connect(roomPeerId);
+            switchScreen('call-screen');
+
+            if (isCreator) {
+                // 部屋を作る側
+                peer = new Peer(roomPeerId);
+
+                peer.on('error', (err) => {
+                    alert(err.type === 'unavailable-id' ? 'この合言葉はすでに使われています。' : 'エラー: ' + err.type);
+                });
+                peer.on('call', (call) => {
+                    call.answer(localStream);
+                    setupCallConnection(call);
+                });
+                peer.on('connection', (conn) => {
+                    setupDataConnection(conn);
+                });
+
+            } else {
+                // 部屋に入る側
+                peer = new Peer();
+
+                peer.on('open', () => {
+                    const call = peer.call(roomPeerId, localStream, { metadata: { name: myName } });
                     
-                    testConn.on('open', () => {
-                        if (!checked) {
-                            checked = true;
-                            tempPeer.destroy();
-                            proceedJoin(roomPeerId); // 部屋が存在したので入室処理へ
-                        }
-                    });
+                    // 部屋が存在しない（応答がない、またはエラー）場合の処理
+                    let answered = false;
+                    call.on('stream', () => { answered = true; });
 
-                    // 2秒以内に繋がらなければ「部屋なし」と判定
                     setTimeout(() => {
-                        if (!checked) {
-                            checked = true;
-                            tempPeer.destroy();
+                        if (!answered && Object.keys(activeCalls).length === 0) {
                             alert('その部屋はありません。合言葉を確認してください。');
+                            leaveRoom();
                         }
-                    }, 2000);
+                    }, 4000); // 4秒以内に繋がらなければ「部屋なし」と判定
+
+                    setupCallConnection(call);
+
+                    const conn = peer.connect(roomPeerId);
+                    setupDataConnection(conn);
                 });
 
-                tempPeer.on('error', () => {
-                    if (!checked) {
-                        checked = true;
-                        tempPeer.destroy();
-                        alert('その部屋はありません。合言葉を確認してください。');
-                    }
+                peer.on('error', (err) => {
+                    alert('その部屋はありません。合言葉を確認してください。');
+                    leaveRoom();
                 });
-                return; // チェックが終わるまでここで一旦ストップ
             }
-
-            // 部屋を作る側の処理へ
-            proceedCreate(roomPeerId);
-        }
-
-        // 部屋を作る処理
-        async function proceedCreate(roomPeerId) {
-            try {
-                localStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: true });
-                document.getElementById('my-video').srcObject = localStream;
-                document.getElementById('my-nametag').textContent = myName + " (自分)";
-            } catch (err) {
-                alert('カメラとマイクの許可が得られませんでした。');
-                return;
-            }
-
-            switchScreen('call-screen');
-            peer = new Peer(roomPeerId);
-
-            peer.on('error', (err) => {
-                alert(err.type === 'unavailable-id' ? 'この合言葉はすでに使われています。' : 'エラー: ' + err.type);
-            });
-            peer.on('call', (call) => {
-                call.answer(localStream);
-                setupCallConnection(call);
-            });
-            peer.on('connection', (conn) => {
-                setupDataConnection(conn);
-            });
-        }
-
-        // 部屋に入る処理
-        async function proceedJoin(roomPeerId) {
-            try {
-                localStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: true });
-                document.getElementById('my-video').srcObject = localStream;
-                document.getElementById('my-nametag').textContent = myName + " (自分)";
-            } catch (err) {
-                alert('カメラとマイクの許可が得られませんでした。');
-                return;
-            }
-
-            switchScreen('call-screen');
-            peer = new Peer();
-
-            peer.on('open', () => {
-                const call = peer.call(roomPeerId, localStream, { metadata: { name: myName } });
-                setupCallConnection(call);
-
-                const conn = peer.connect(roomPeerId);
-                setupDataConnection(conn);
-            });
         }
 
         function editMyName() {
