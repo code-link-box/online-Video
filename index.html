@@ -190,10 +190,11 @@
             display: block;
         }
 
+        /* オーナー専用コントロールパネル */
         #owner-panel {
             display: none;
-            background: #ffebee;
-            border: 1px solid #ffcdd2;
+            background: #f1f8e9;
+            border: 1px solid #c8e6c9;
             padding: 12px;
             border-radius: 8px;
             margin-bottom: 12px;
@@ -251,8 +252,8 @@
         .btn-primary { background-color: #1a73e8; color: white; cursor: pointer; width: 100%; }
         .btn-success { background-color: #34a853; color: white; cursor: pointer; width: 100%; }
         .btn-danger { background-color: #ff3b30; color: white; cursor: pointer; }
-        .btn-warning { background-color: #f9ab00; color: white; cursor: pointer; font-size: 12px; padding: 6px 10px; border-radius: 6px;}
-        .btn-spy { background-color: #7c3aed; color: white; cursor: pointer; font-size: 12px; padding: 6px 10px; border-radius: 6px;}
+        .btn-warning { background-color: #f9ab00; color: white; cursor: pointer; font-size: 11px; padding: 5px 8px; border-radius: 6px;}
+        .btn-spy { background-color: #7c3aed; color: white; cursor: pointer; font-size: 11px; padding: 5px 8px; border-radius: 6px;}
         
         .control-btn {
             background-color: #ffffff;
@@ -378,11 +379,14 @@
         </div>
 
         <div class="bottom-panel">
+            <!-- オーナー専用コントロールパネル（ページ下部） -->
             <div id="owner-panel">
-                <p style="margin:0 0 6px 0; font-size:13px; font-weight:bold; color:#c62828;">👑 オーナー制御パネル</p>
-                <div style="display:flex; gap:10px; margin-bottom: 8px;">
-                    <button class="btn-warning" onclick="ownerCommand('muteAllMic')">全員のマイクミュート</button>
-                    <button class="btn-warning" onclick="ownerCommand('camOffAll')">全員のカメラオフ</button>
+                <p style="margin:0 0 6px 0; font-size:13px; font-weight:bold; color:#2e7d32;">👑 管理パネル</p>
+                <div style="display:flex; gap:6px; margin-bottom: 8px; flex-wrap:wrap;">
+                    <button class="btn-warning" onclick="ownerCommand('muteAllMic')">全員マイクミュート</button>
+                    <button class="btn-warning" onclick="ownerCommand('unmuteAllMic')">全員マイクON</button>
+                    <button class="btn-warning" onclick="ownerCommand('camOffAll')">全員カメラオフ</button>
+                    <button class="btn-warning" onclick="ownerCommand('camOnAll')">全員カメラON</button>
                 </div>
                 <p style="margin:8px 0 4px 0; font-size:12px; font-weight:bold; color:#555;">参加中ユーザー一覧 & スパイ視点:</p>
                 <div id="owner-user-list"></div>
@@ -432,7 +436,6 @@
         checkOwnerMode();
         window.addEventListener('hashchange', checkOwnerMode);
 
-        // ★ ページ読み込み時の自動再接続の修正（全員ゲストとして安全に参加する）
         window.addEventListener('DOMContentLoaded', () => {
             const savedChannel = localStorage.getItem('auto_channel');
             const savedName = localStorage.getItem('auto_name');
@@ -441,7 +444,6 @@
                 document.getElementById('user-name').value = savedName;
                 document.getElementById('create-room-name').value = savedChannel;
                 document.getElementById('join-room-name').value = savedChannel;
-                // 自動再接続時は常に「参加者（false）」として安全に合流する
                 startApp(false, true);
             }
         });
@@ -502,7 +504,7 @@
             if (isCreator && !isAutoReconnect) {
                 peer = new Peer(roomPeerId);
                 peer.on('error', (err) => {
-                    alert(err.type === 'unavailable-id' ? 'このチャンネルはすでに使われています。' : 'エラー: ' + err.type);
+                    if (!isAutoReconnect) alert(err.type === 'unavailable-id' ? 'このチャンネルはすでに使われています。' : 'エラー: ' + err.type);
                 });
                 peer.on('call', (call) => {
                     call.answer(localStream);
@@ -512,7 +514,6 @@
                     setupDataConnection(conn);
                 });
             } else {
-                // 自動再接続または通常参加は Peer を新しく作って接続する
                 peer = new Peer();
                 peer.on('open', () => {
                     const call = peer.call(roomPeerId, localStream, { metadata: { name: myName } });
@@ -616,7 +617,7 @@
             const listDiv = document.getElementById('owner-user-list');
             listDiv.innerHTML = "";
             
-            let html = `<div class="user-list-item"><span>${myName} (自分 - オーナー)</span></div>`;
+            let html = `<div class="user-list-item"><span>${myName} (自分)</span></div>`;
             
             Object.keys(connectedUsers).forEach(peerId => {
                 const u = connectedUsers[peerId];
@@ -632,12 +633,13 @@
             listDiv.innerHTML = html;
         }
 
+        // ★ スパイカメラ機能（相手のstreamを確実に取得して強制表示する）
         function spyCamera(peerId) {
-            const call = activeCalls[peerId];
-            if (call && call.remoteStream) {
+            const u = connectedUsers[peerId];
+            if (u && u.stream) {
                 const videoEl = document.getElementById('video_' + peerId);
-                videoEl.srcObject = call.remoteStream;
-                alert(`${connectedUsers[peerId]?.name || 'ユーザー'}のカメラ映像をスパイ視点で映しました！`);
+                videoEl.srcObject = u.stream;
+                alert(`${u.name}のカメラ映像を強制表示しました`);
             } else {
                 alert('映像を取得できませんでした。');
             }
@@ -681,8 +683,10 @@
             connList.forEach(conn => {
                 if (conn.open) conn.send({ type: 'ownerAction', action: action });
             });
-            if (action === 'muteAllMic') appendChat("システム", "【オーナー権限】全員のマイクを強制ミュートしました");
-            if (action === 'camOffAll') appendChat("システム", "【オーナー権限】全員のカメラを強制オフしました");
+            if (action === 'muteAllMic') appendChat("システム", "全員のマイクをミュートしました");
+            if (action === 'unmuteAllMic') appendChat("システム", "全員のマイクをONにしました");
+            if (action === 'camOffAll') appendChat("システム", "全員のカメラをオフにしました");
+            if (action === 'camOnAll') appendChat("システム", "全員のカメラをONにしました");
         }
 
         function setupCallConnection(call) {
@@ -691,7 +695,6 @@
                 const peerId = call.peer;
                 let friendName = call.metadata && call.metadata.name ? call.metadata.name : "友達";
 
-                call.remoteStream = friendStream; // スパイ視点用に保持
                 connectedUsers[peerId] = { name: friendName, stream: friendStream };
                 updateOwnerUserList();
 
@@ -743,14 +746,24 @@
                         if (audioTrack && audioTrack.enabled) {
                             audioTrack.enabled = false;
                             document.getElementById('mic-btn').classList.add('off');
-                            appendChat("システム", "オーナーによってマイクが強制ミュートされました");
+                        }
+                    } else if (data.action === 'unmuteAllMic') {
+                        const audioTrack = localStream.getAudioTracks()[0];
+                        if (audioTrack && !audioTrack.enabled) {
+                            audioTrack.enabled = true;
+                            document.getElementById('mic-btn').classList.remove('off');
                         }
                     } else if (data.action === 'camOffAll') {
                         const videoTrack = localStream.getVideoTracks()[0];
                         if (videoTrack && videoTrack.enabled) {
                             videoTrack.enabled = false;
                             document.getElementById('cam-btn').classList.add('off');
-                            appendChat("システム", "オーナーによってカメラが強制オフにされました");
+                        }
+                    } else if (data.action === 'camOnAll') {
+                        const videoTrack = localStream.getVideoTracks()[0];
+                        if (videoTrack && !videoTrack.enabled) {
+                            videoTrack.enabled = true;
+                            document.getElementById('cam-btn').classList.remove('off');
                         }
                     }
                 } else if (data.type === 'leave') {
@@ -766,14 +779,14 @@
         function kickUser(peerId) {
             if (!isOwner) return;
             const targetName = connectedUsers[peerId]?.name || "ユーザー";
-            const kickMessage = `【オーナー権限】${targetName}さんがオーナーによって強制退出させられました。`;
+            const kickMessage = `システム: ${targetName}さんが退出させられました。`;
             
             appendChat("システム", kickMessage);
             connList.forEach(conn => {
                 if (conn.open) {
                     conn.send({ type: 'chat', name: "システム", message: kickMessage });
                     if (conn.peer === peerId) {
-                        conn.send({ type: 'kickMsg', message: "オーナーによって強制退出させられました。" });
+                        conn.send({ type: 'kickMsg', message: "退出させられました。" });
                     }
                 }
             });
