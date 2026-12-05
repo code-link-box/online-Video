@@ -100,7 +100,6 @@
             aspect-ratio: 16 / 10;
         }
 
-        /* 自由形モード時のビデオボックス（移動可能） */
         .video-box.free-layout {
             position: absolute;
             width: 300px;
@@ -113,7 +112,6 @@
             cursor: grabbing;
         }
 
-        /* 左下の三角形リサイズハンドル */
         .resize-handle {
             position: absolute;
             bottom: 0;
@@ -192,7 +190,6 @@
             display: block;
         }
 
-        /* オーナー専用コントロールパネル（ページ下部） */
         #owner-panel {
             display: none;
             background: #ffebee;
@@ -381,7 +378,6 @@
         </div>
 
         <div class="bottom-panel">
-            <!-- オーナー専用コントロールパネル（ページ下部） -->
             <div id="owner-panel">
                 <p style="margin:0 0 6px 0; font-size:13px; font-weight:bold; color:#c62828;">👑 オーナー制御パネル</p>
                 <div style="display:flex; gap:10px; margin-bottom: 8px;">
@@ -389,9 +385,7 @@
                     <button class="btn-warning" onclick="ownerCommand('camOffAll')">全員のカメラオフ</button>
                 </div>
                 <p style="margin:8px 0 4px 0; font-size:12px; font-weight:bold; color:#555;">参加中ユーザー一覧 & スパイ視点:</p>
-                <div id="owner-user-list">
-                    <!-- 動的に参加者リストが表示されます -->
-                </div>
+                <div id="owner-user-list"></div>
             </div>
 
             <div class="controls">
@@ -427,7 +421,7 @@
         let useFrontCamera = true;
         let connList = [];
         let currentLayout = "grid";
-        let connectedUsers = {}; // 接続中のユーザー情報を管理 { peerId: { name: "...", stream: ... } }
+        let connectedUsers = {};
 
         function checkOwnerMode() {
             if (window.location.hash === "#owner") {
@@ -438,19 +432,17 @@
         checkOwnerMode();
         window.addEventListener('hashchange', checkOwnerMode);
 
+        // ★ ページ読み込み時の自動再接続の修正（全員ゲストとして安全に参加する）
         window.addEventListener('DOMContentLoaded', () => {
             const savedChannel = localStorage.getItem('auto_channel');
             const savedName = localStorage.getItem('auto_name');
-            const isCreator = localStorage.getItem('auto_isCreator') === 'true';
 
             if (savedChannel && savedName) {
                 document.getElementById('user-name').value = savedName;
-                if (isCreator) {
-                    document.getElementById('create-room-name').value = savedChannel;
-                } else {
-                    document.getElementById('join-room-name').value = savedChannel;
-                }
-                startApp(isCreator, true);
+                document.getElementById('create-room-name').value = savedChannel;
+                document.getElementById('join-room-name').value = savedChannel;
+                // 自動再接続時は常に「参加者（false）」として安全に合流する
+                startApp(false, true);
             }
         });
 
@@ -494,7 +486,6 @@
 
             localStorage.setItem('auto_channel', currentChannelName);
             localStorage.setItem('auto_name', myName);
-            localStorage.setItem('auto_isCreator', isCreator);
 
             try {
                 localStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: true });
@@ -508,10 +499,10 @@
 
             switchScreen('call-screen');
 
-            if (isCreator) {
+            if (isCreator && !isAutoReconnect) {
                 peer = new Peer(roomPeerId);
                 peer.on('error', (err) => {
-                    if (!isAutoReconnect) alert(err.type === 'unavailable-id' ? 'このチャンネルはすでに使われています。' : 'エラー: ' + err.type);
+                    alert(err.type === 'unavailable-id' ? 'このチャンネルはすでに使われています。' : 'エラー: ' + err.type);
                 });
                 peer.on('call', (call) => {
                     call.answer(localStream);
@@ -521,6 +512,7 @@
                     setupDataConnection(conn);
                 });
             } else {
+                // 自動再接続または通常参加は Peer を新しく作って接続する
                 peer = new Peer();
                 peer.on('open', () => {
                     const call = peer.call(roomPeerId, localStream, { metadata: { name: myName } });
@@ -576,15 +568,12 @@
             toggleSettingsModal(false);
         }
 
-        // ドラッグ＆左下リサイズ機能
         function makeDraggable(elm) {
             elm.onmousedown = dragMouseDown;
             elm.ontouchstart = dragMouseDown;
 
             function dragMouseDown(e) {
                 if (currentLayout !== 'free') return;
-                
-                // 左下のリサイズハンドルが押された場合はドラッグさせない
                 const rect = elm.getBoundingClientRect();
                 if (e.clientX < rect.left + 25 && e.clientY > rect.bottom - 25) return;
 
@@ -627,10 +616,8 @@
             const listDiv = document.getElementById('owner-user-list');
             listDiv.innerHTML = "";
             
-            // 自分を追加
             let html = `<div class="user-list-item"><span>${myName} (自分 - オーナー)</span></div>`;
             
-            // 参加者を追加
             Object.keys(connectedUsers).forEach(peerId => {
                 const u = connectedUsers[peerId];
                 html += `
@@ -645,7 +632,6 @@
             listDiv.innerHTML = html;
         }
 
-        // ★ オーナーのスパイ機能（相手のカメラを強制的に映し出す）
         function spyCamera(peerId) {
             const call = activeCalls[peerId];
             if (call && call.remoteStream) {
@@ -705,6 +691,7 @@
                 const peerId = call.peer;
                 let friendName = call.metadata && call.metadata.name ? call.metadata.name : "友達";
 
+                call.remoteStream = friendStream; // スパイ視点用に保持
                 connectedUsers[peerId] = { name: friendName, stream: friendStream };
                 updateOwnerUserList();
 
@@ -806,7 +793,6 @@
         function leaveRoom() {
             localStorage.removeItem('auto_channel');
             localStorage.removeItem('auto_name');
-            localStorage.removeItem('auto_isCreator');
 
             connList.forEach(conn => {
                 if (conn.open) conn.send({ type: 'leave', name: myName });
