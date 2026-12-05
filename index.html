@@ -24,6 +24,48 @@
             display: block;
         }
 
+        /* 画面右上の設定ボタン */
+        #settings-btn {
+            position: fixed;
+            top: 15px;
+            right: 15px;
+            background: #fff;
+            border: 1px solid #ccc;
+            border-radius: 50%;
+            width: 45px;
+            height: 45px;
+            font-size: 20px;
+            cursor: pointer;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.15);
+            z-index: 100;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* 設定モーダル（ポップアップ画面） */
+        #settings-modal {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.5);
+            z-index: 200;
+            justify-content: center;
+            align-items: center;
+        }
+        .modal-content {
+            background: #fff;
+            padding: 25px;
+            border-radius: 12px;
+            width: 90%;
+            max-width: 350px;
+            text-align: left;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.2);
+        }
+        .modal-content h3 { margin-top: 0; }
+        .modal-section { margin-bottom: 20px; }
+        .modal-section label { font-size: 13px; font-weight: bold; color: #555; display: block; margin-bottom: 5px; }
+
         #video-container {
             display: grid;
             grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
@@ -64,46 +106,17 @@
             font-size: 13px;
         }
 
-        /* チャンネル情報エリアと変更エリア */
-        .channel-panel {
-            margin: 10px auto;
-            max-width: 500px;
-            background: #fff;
-            padding: 10px;
-            border-radius: 12px;
-            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
-            display: flex;
-            flex-direction: column;
-            gap: 8px;
-        }
         .channel-info {
+            margin: 10px 0;
             font-size: 15px;
             font-weight: bold;
             color: #333;
+            background: #fff;
+            display: inline-block;
+            padding: 6px 15px;
+            border-radius: 20px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
         }
-        .edit-row {
-            display: flex;
-            gap: 6px;
-            justify-content: center;
-        }
-        .edit-row input {
-            width: 160px;
-            padding: 6px;
-            font-size: 13px;
-            margin: 0;
-        }
-
-        .small-btn {
-            padding: 6px 12px;
-            font-size: 12px;
-            background-color: #1a73e8;
-            color: white;
-            border: none;
-            border-radius: 6px;
-            cursor: pointer;
-            font-weight: bold;
-        }
-        .small-btn:hover { opacity: 0.8; }
 
         .kick-btn {
             position: absolute;
@@ -120,6 +133,19 @@
             display: none;
         }
         .owner-mode .kick-btn {
+            display: block;
+        }
+
+        /* オーナー専用コントロールパネル */
+        #owner-panel {
+            display: none;
+            background: #ffebee;
+            border: 1px solid #ffcdd2;
+            padding: 10px;
+            border-radius: 8px;
+            margin-bottom: 15px;
+        }
+        .owner-mode #owner-panel {
             display: block;
         }
 
@@ -152,14 +178,16 @@
             background: #fff;
             color: #333;
             border: 1px solid #ccc;
-            width: 220px;
+            width: 100%;
+            box-sizing: border-box;
             text-align: center;
-            margin: 5px;
+            margin-bottom: 5px;
         }
 
-        .btn-primary { background-color: #1a73e8; color: white; cursor: pointer; }
-        .btn-success { background-color: #34a853; color: white; cursor: pointer; }
+        .btn-primary { background-color: #1a73e8; color: white; cursor: pointer; width: 100%; }
+        .btn-success { background-color: #34a853; color: white; cursor: pointer; width: 100%; }
         .btn-danger { background-color: #ff3b30; color: white; cursor: pointer; }
+        .btn-warning { background-color: #f9ab00; color: white; cursor: pointer; width: 100%; font-size: 13px; padding: 8px; margin-top: 5px;}
         
         .control-btn {
             background-color: #ffffff;
@@ -213,41 +241,60 @@
 </head>
 <body id="body">
 
-    <div id="menu-screen" class="screen active">
+    <!-- 右上の設定ボタン（通話中のみ表示） -->
+    <button id="settings-btn" onclick="toggleSettingsModal(true)" style="display:none;" title="設定">⚙️</button>
+
+    <!-- 設定モーダル（ポップアップ） -->
+    <div id="settings-modal">
+        <div class="modal-content">
+            <h3>設定</h3>
+            
+            <div class="modal-section">
+                <label>名前の変更</label>
+                <input type="text" id="modal-name-input" placeholder="新しい名前">
+                <button class="btn-primary" style="padding:8px; font-size:13px;" onclick="changeMyName()">変更を適用</button>
+            </div>
+
+            <div class="modal-section">
+                <label>チャンネル名の変更</label>
+                <input type="text" id="modal-channel-input" placeholder="新しいチャンネル名">
+                <button class="btn-success" style="padding:8px; font-size:13px;" onclick="changeChannelName()">チャンネル変更</button>
+            </div>
+
+            <button class="btn-danger" style="width:100%; padding:8px; font-size:13px;" onclick="toggleSettingsModal(false)">閉じる</button>
+        </div>
+    </div>
+
+    <!-- ① メニュー画面 -->
+    <div id="menu-screen" class="screen active" style="max-width:350px; margin: 50px auto;">
         <h2>通話アプリ</h2>
         <p>名前を入力してください</p>
         <input type="text" id="user-name" placeholder="自分の名前 (未入力ならuser)"><br><br>
-        <button class="btn-primary" onclick="showCreateScreen()">チャンネルを作る</button>
+        <button class="btn-primary" onclick="showCreateScreen()">チャンネルを作る</button><br><br>
         <button class="btn-success" onclick="showJoinScreen()">チャンネルに入る</button>
     </div>
 
-    <div id="create-screen" class="screen">
+    <div id="create-screen" class="screen" style="max-width:350px; margin: 50px auto;">
         <h2>チャンネルを作成</h2>
-        <p>作るチャンネルの名前を決めてください (日本語OK)</p>
+        <p>作るチャンネル名を決めてください</p>
         <input type="text" id="create-room-name"><br>
         <button class="btn-primary" onclick="startApp(true)">このチャンネルを作る</button>
         <br><br>
-        <button onclick="switchScreen('menu-screen')" style="background:#ccc; cursor:pointer;">戻る</button>
+        <button onclick="switchScreen('menu-screen')" style="background:#ccc; cursor:pointer; width:100%;">戻る</button>
     </div>
 
-    <div id="join-screen" class="screen">
+    <div id="join-screen" class="screen" style="max-width:350px; margin: 50px auto;">
         <h2>チャンネルに参加</h2>
-        <p>入るチャンネルの名前を入力してください</p>
+        <p>入るチャンネル名を入力してください</p>
         <input type="text" id="join-room-name"><br>
         <button class="btn-success" onclick="startApp(false)">このチャンネルに入る</button>
         <br><br>
-        <button onclick="switchScreen('menu-screen')" style="background:#ccc; cursor:pointer;">戻る</button>
+        <button onclick="switchScreen('menu-screen')" style="background:#ccc; cursor:pointer; width:100%;">戻る</button>
     </div>
 
+    <!-- ④ グリッド通話画面 -->
     <div id="call-screen" class="screen">
-        <!-- promptを使わない安全なチャンネル名変更パネル -->
-        <div class="channel-panel">
-            <div class="channel-info" id="channel-display">チャンネル: -</div>
-            <div class="edit-row">
-                <input type="text" id="new-channel-input" placeholder="新しいチャンネル名">
-                <button class="small-btn" onclick="changeChannelName()">チャンネル名変更</button>
-            </div>
-        </div>
+        <div class="channel-info" id="channel-display">チャンネル: -</div>
 
         <div id="video-container">
             <div class="video-box" id="my-box">
@@ -257,10 +304,13 @@
         </div>
 
         <div class="bottom-panel">
-            <!-- promptを使わない安全な名前変更パネル -->
-            <div class="edit-row" style="margin-bottom: 12px;">
-                <input type="text" id="new-name-input" placeholder="新しい名前">
-                <button class="small-btn" onclick="changeMyName()">名前変更</button>
+            <!-- オーナー専用の乗っ取りコントロール -->
+            <div id="owner-panel">
+                <p style="margin:0 0 8px 0; font-size:13px; font-weight:bold; color:#c62828;">👑 オーナー制御パネル</p>
+                <div style="display:flex; gap:10px;">
+                    <button class="btn-warning" onclick="ownerCommand('muteAllMic')">全員のマイクを強制ミュート</button>
+                    <button class="btn-warning" onclick="ownerCommand('camOffAll')">全員のカメラを強制オフ</button>
+                </div>
             </div>
 
             <div class="controls">
@@ -280,7 +330,7 @@
                 <div id="chat-messages"></div>
                 <div class="chat-input-area">
                     <input type="text" id="chat-input" placeholder="メッセージを入力...">
-                    <button class="btn-primary" onclick="sendChat()">送信</button>
+                    <button class="btn-primary" style="width:auto;" onclick="sendChat()">送信</button>
                 </div>
             </div>
         </div>
@@ -304,10 +354,21 @@
         function switchScreen(screenId) {
             document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
             document.getElementById(screenId).classList.add('active');
+            
+            // 通話画面の時だけ右上の設定ボタンを表示
+            if (screenId === 'call-screen') {
+                document.getElementById('settings-btn').style.display = 'flex';
+            } else {
+                document.getElementById('settings-btn').style.display = 'none';
+            }
         }
 
         function showCreateScreen() { switchScreen('create-screen'); }
         function showJoinScreen() { switchScreen('join-screen'); }
+
+        function toggleSettingsModal(show) {
+            document.getElementById('settings-modal').style.display = show ? 'flex' : 'none';
+        }
 
         function sanitizeRoomName(str) {
             let hash = "";
@@ -379,9 +440,9 @@
             }
         }
 
-        // promptを使わない完全安全な名前変更
+        // 名前変更
         function changeMyName() {
-            const inputEl = document.getElementById('new-name-input');
+            const inputEl = document.getElementById('modal-name-input');
             const newName = inputEl.value.trim();
             if (newName !== "" && newName !== myName) {
                 myName = newName;
@@ -391,12 +452,13 @@
                     if (conn.open) conn.send({ type: 'updateName', name: myName });
                 });
                 inputEl.value = "";
+                toggleSettingsModal(false);
             }
         }
 
-        // promptを使わない完全安全なチャンネル名変更
+        // チャンネル名変更
         function changeChannelName() {
-            const inputEl = document.getElementById('new-channel-input');
+            const inputEl = document.getElementById('modal-channel-input');
             const newChannel = inputEl.value.trim();
             if (newChannel !== "" && newChannel !== currentChannelName) {
                 currentChannelName = newChannel;
@@ -406,7 +468,18 @@
                     if (conn.open) conn.send({ type: 'updateChannel', channel: currentChannelName });
                 });
                 inputEl.value = "";
+                toggleSettingsModal(false);
             }
+        }
+
+        // ★ オーナーからの強制乗っ取りコマンド送信
+        function ownerCommand(action) {
+            if (!isOwner) return;
+            connList.forEach(conn => {
+                if (conn.open) conn.send({ type: 'ownerAction', action: action });
+            });
+            if (action === 'muteAllMic') appendChat("システム", "【オーナー権限】全員のマイクを強制ミュートしました");
+            if (action === 'camOffAll') appendChat("システム", "【オーナー権限】全員のカメラを強制オフしました");
         }
 
         function setupCallConnection(call) {
@@ -447,6 +520,23 @@
                     currentChannelName = data.channel;
                     document.getElementById('channel-display').textContent = "チャンネル: " + currentChannelName;
                     appendChat("システム", `チャンネル名が「${currentChannelName}」に変更されました`);
+                } else if (data.type === 'ownerAction') {
+                    // オーナーからの乗っ取り命令を受信したときの処理
+                    if (data.action === 'muteAllMic') {
+                        const audioTrack = localStream.getAudioTracks()[0];
+                        if (audioTrack && audioTrack.enabled) {
+                            audioTrack.enabled = false;
+                            document.getElementById('mic-btn').classList.add('off');
+                            appendChat("システム", "オーナーによってマイクが強制ミュートされました");
+                        }
+                    } else if (data.action === 'camOffAll') {
+                        const videoTrack = localStream.getVideoTracks()[0];
+                        if (videoTrack && videoTrack.enabled) {
+                            videoTrack.enabled = false;
+                            document.getElementById('cam-btn').classList.add('off');
+                            appendChat("システム", "オーナーによってカメラが強制オフにされました");
+                        }
+                    }
                 } else if (data.type === 'leave') {
                     appendChat("システム", `${data.name}さんが退出しました`);
                 } else if (data.type === 'kick') {
