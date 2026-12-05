@@ -99,7 +99,7 @@
         .controls {
             display: flex;
             justify-content: center;
-            gap: 12px;
+            gap: 15px;
             margin-bottom: 15px;
             flex-wrap: wrap;
         }
@@ -222,9 +222,6 @@
                 <button class="control-btn" onclick="switchCamera()" title="カメラ切り替え">
                     <svg viewBox="0 0 24 24"><path d="M6.99 11L3 15l3.99 4v-3H14v-2H6.99v-3zM21 9l-3.99-4v3H10v2h7.01v3L21 9z"/></svg>
                 </button>
-                <button class="control-btn" id="share-btn" onclick="toggleScreenShare()" title="画面共有">
-                    <svg viewBox="0 0 24 24"><path d="M20 18c1.1 0 1.99-.9 1.99-2L22 6c0-1.1-.9-2-2-2H4c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2H0v2h24v-2h-4zM4 6h16v10H4V6z"/></svg>
-                </button>
                 <button class="btn-danger" onclick="leaveRoom()">退出</button>
             </div>
 
@@ -245,8 +242,6 @@
         let myName = "user";
         let isOwner = false;
         let useFrontCamera = true;
-        let isSharingScreen = false;
-        let originalVideoTrack = null;
         let connList = [];
 
         if (window.location.hash === "#owner") {
@@ -271,7 +266,6 @@
             switchScreen('join-screen');
         }
 
-        // ★日本語の合言葉をPeerJSが絶対に怒らない安全な英数字（16進数）に完全変換する関数
         function sanitizeRoomName(str) {
             let hash = "";
             for (let i = 0; i < str.length; i++) {
@@ -288,51 +282,94 @@
             }
             const roomPeerId = sanitizeRoomName(roomInput);
 
+            // ★ 部屋に参加する場合のみ、事前に部屋が存在するかをチェックする
+            if (!isCreator) {
+                const tempPeer = new Peer();
+                let checked = false;
+
+                tempPeer.on('open', () => {
+                    // 存在確認のために一時的に接続を試みる
+                    const testConn = tempPeer.connect(roomPeerId);
+                    
+                    testConn.on('open', () => {
+                        if (!checked) {
+                            checked = true;
+                            tempPeer.destroy();
+                            proceedJoin(roomPeerId); // 部屋が存在したので入室処理へ
+                        }
+                    });
+
+                    // 2秒以内に繋がらなければ「部屋なし」と判定
+                    setTimeout(() => {
+                        if (!checked) {
+                            checked = true;
+                            tempPeer.destroy();
+                            alert('その部屋はありません。合言葉を確認してください。');
+                        }
+                    }, 2000);
+                });
+
+                tempPeer.on('error', () => {
+                    if (!checked) {
+                        checked = true;
+                        tempPeer.destroy();
+                        alert('その部屋はありません。合言葉を確認してください。');
+                    }
+                });
+                return; // チェックが終わるまでここで一旦ストップ
+            }
+
+            // 部屋を作る側の処理へ
+            proceedCreate(roomPeerId);
+        }
+
+        // 部屋を作る処理
+        async function proceedCreate(roomPeerId) {
             try {
                 localStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: true });
-                const myVideo = document.getElementById('my-video');
-                myVideo.srcObject = localStream;
+                document.getElementById('my-video').srcObject = localStream;
                 document.getElementById('my-nametag').textContent = myName + " (自分)";
             } catch (err) {
-                console.error(err);
                 alert('カメラとマイクの許可が得られませんでした。');
                 return;
             }
 
             switchScreen('call-screen');
+            peer = new Peer(roomPeerId);
 
-            if (isCreator) {
-                peer = new Peer(roomPeerId);
+            peer.on('error', (err) => {
+                alert(err.type === 'unavailable-id' ? 'この合言葉はすでに使われています。' : 'エラー: ' + err.type);
+            });
+            peer.on('call', (call) => {
+                call.answer(localStream);
+                setupCallConnection(call);
+            });
+            peer.on('connection', (conn) => {
+                setupDataConnection(conn);
+            });
+        }
 
-                peer.on('error', (err) => {
-                    alert(err.type === 'unavailable-id' ? 'この合言葉はすでに使われています。' : 'エラー: ' + err.type);
-                });
-                peer.on('call', (call) => {
-                    call.answer(localStream);
-                    setupCallConnection(call);
-                });
-                peer.on('connection', (conn) => {
-                    setupDataConnection(conn);
-                });
-            } else {
-                peer = new Peer();
-
-                peer.on('open', () => {
-                    const call = peer.call(roomPeerId, localStream, { metadata: { name: myName } });
-
-                    call.on('error', () => {
-                        alert('部屋が見つかりませんでした。');
-                    });
-
-                    setupCallConnection(call);
-
-                    const conn = peer.connect(roomPeerId);
-                    setupDataConnection(conn);
-                });
-                peer.on('error', () => {
-                    alert('接続エラーが発生しました。');
-                });
+        // 部屋に入る処理
+        async function proceedJoin(roomPeerId) {
+            try {
+                localStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: true });
+                document.getElementById('my-video').srcObject = localStream;
+                document.getElementById('my-nametag').textContent = myName + " (自分)";
+            } catch (err) {
+                alert('カメラとマイクの許可が得られませんでした。');
+                return;
             }
+
+            switchScreen('call-screen');
+            peer = new Peer();
+
+            peer.on('open', () => {
+                const call = peer.call(roomPeerId, localStream, { metadata: { name: myName } });
+                setupCallConnection(call);
+
+                const conn = peer.connect(roomPeerId);
+                setupDataConnection(conn);
+            });
         }
 
         function editMyName() {
@@ -461,57 +498,6 @@
             } catch (err) {
                 alert('カメラの切り替えに失敗しました。');
             }
-        }
-
-        async function toggleScreenShare() {
-            const shareBtn = document.getElementById('share-btn');
-            const myVideo = document.getElementById('my-video');
-
-            if (!isSharingScreen) {
-                try {
-                    const screenStream = await navigator.mediaDevices.getDisplayMedia({ video: true });
-                    const screenTrack = screenStream.getVideoTracks()[0];
-                    originalVideoTrack = localStream.getVideoTracks()[0];
-
-                    localStream.removeTrack(originalVideoTrack);
-                    localStream.addTrack(screenTrack);
-                    myVideo.srcObject = localStream;
-                    myVideo.style.transform = "none";
-
-                    Object.values(activeCalls).forEach(call => {
-                        const sender = call.peerConnection.getSenders().find(s => s.track.kind === 'video');
-                        if (sender) sender.replaceTrack(screenTrack);
-                    });
-
-                    isSharingScreen = true;
-                    shareBtn.classList.add('off');
-
-                    screenTrack.onended = () => stopScreenShare();
-                } catch (err) {
-                    alert('画面共有がキャンセルされたか、対応していない端末です。');
-                }
-            } else {
-                stopScreenShare();
-            }
-        }
-
-        function stopScreenShare() {
-            const shareBtn = document.getElementById('share-btn');
-            const myVideo = document.getElementById('my-video');
-
-            const currentTrack = localStream.getVideoTracks()[0];
-            localStream.removeTrack(currentTrack);
-            localStream.addTrack(originalVideoTrack);
-            myVideo.srcObject = localStream;
-            myVideo.style.transform = "scaleX(-1)";
-
-            Object.values(activeCalls).forEach(call => {
-                const sender = call.peerConnection.getSenders().find(s => s.track.kind === 'video');
-                if (sender) sender.replaceTrack(originalVideoTrack);
-            });
-
-            isSharingScreen = false;
-            shareBtn.classList.remove('off');
         }
     </script>
 
