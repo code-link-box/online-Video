@@ -101,7 +101,6 @@
             aspect-ratio: 16 / 10;
         }
 
-        /* 自由形モード時のビデオボックス（移動＆ピンチズーム対応） */
         .video-box.free-layout {
             position: absolute;
             width: 300px;
@@ -109,7 +108,7 @@
             aspect-ratio: auto;
             overflow: hidden;
             cursor: grab;
-            touch-action: none; /* スマホでのデフォルトのズーム・スクロールを無効化して独自のピンチ処理に備える */
+            touch-action: none;
         }
         .video-box.free-layout:active {
             cursor: grabbing;
@@ -127,7 +126,7 @@
             height: 100%;
             object-fit: cover;
             background: #e4e6eb;
-            pointer-events: none; /* ビデオ自体へのタッチを無効化してドラッグしやすくする */
+            pointer-events: none;
         }
 
         .front-camera {
@@ -304,7 +303,7 @@
 <body id="body">
 
     <button id="settings-btn" onclick="toggleSettingsModal(true)" title="設定">
-        <svg viewBox="0 0 24 24"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>
+        <svg viewBox="0 0 24 24"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c-.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>
     </button>
 
     <div id="settings-modal">
@@ -336,6 +335,7 @@
         </div>
     </div>
 
+    <!-- メニュー画面 -->
     <div id="menu-screen" class="screen active" style="max-width:350px; margin: 50px auto;">
         <h2>通話アプリ</h2>
         <p>名前を入力してください</p>
@@ -402,7 +402,6 @@
             <div class="chat-container">
                 <div id="chat-messages"></div>
                 <div class="chat-input-area">
-                    <!-- 宛先選択用セレクトボックス -->
                     <select id="chat-target">
                         <option value="all">全員へ</option>
                     </select>
@@ -424,7 +423,7 @@
         let connList = [];
         let currentLayout = "grid";
         let connectedUsers = {};
-        let chatHistory = []; // チャット履歴保存用
+        let chatHistory = [];
 
         function checkOwnerMode() {
             if (window.location.hash === "#owner") {
@@ -466,9 +465,11 @@
         }
 
         function sanitizeRoomName(str) {
+            // #ownerなどの余計なハッシュや空白を完全にカットして純粋なチャンネル名にする
+            let cleanStr = str.split('#')[0].trim();
             let hash = "";
-            for (let i = 0; i < str.length; i++) {
-                hash += str.charCodeAt(i).toString(16);
+            for (let i = 0; i < cleanStr.length; i++) {
+                hash += cleanStr.charCodeAt(i).toString(16);
             }
             return "room_" + hash;
         }
@@ -482,7 +483,7 @@
                 if (!isAutoReconnect) alert('チャンネル名を入力してください');
                 return;
             }
-            currentChannelName = roomInput;
+            currentChannelName = roomInput.split('#')[0].trim();
             const roomPeerId = sanitizeRoomName(currentChannelName);
 
             localStorage.setItem('auto_channel', currentChannelName);
@@ -500,10 +501,16 @@
 
             switchScreen('call-screen');
 
-            if (isCreator && !isAutoReconnect) {
+            // オーナーモードの場合は自分が最初に部屋を作成（ホスト）として立ち上げる
+            if ((isCreator || isOwner) && !isAutoReconnect) {
                 peer = new Peer(roomPeerId);
                 peer.on('error', (err) => {
-                    if (!isAutoReconnect) alert(err.type === 'unavailable-id' ? 'このチャンネルはすでに使われています。' : 'エラー: ' + err.type);
+                    // もしすでに誰かが部屋を作っていた場合はゲストとして参加する
+                    if (err.type === 'unavailable-id') {
+                        joinAsGuest(roomPeerId);
+                    } else if (!isAutoReconnect) {
+                        alert('エラー: ' + err.type);
+                    }
                 });
                 peer.on('call', (call) => {
                     call.answer(localStream);
@@ -513,29 +520,33 @@
                     setupDataConnection(conn);
                 });
             } else {
-                peer = new Peer();
-                peer.on('open', () => {
-                    const call = peer.call(roomPeerId, localStream, { metadata: { name: myName } });
-                    
-                    let answered = false;
-                    call.on('stream', () => { answered = true; });
-
-                    setTimeout(() => {
-                        if (!answered && Object.keys(activeCalls).length === 0) {
-                            if (!isAutoReconnect) alert('そのチャンネルはありません。');
-                            leaveRoom();
-                        }
-                    }, 4000);
-
-                    setupCallConnection(call);
-                    const conn = peer.connect(roomPeerId, { metadata: { name: myName } });
-                    setupDataConnection(conn);
-                });
-                peer.on('error', () => {
-                    if (!isAutoReconnect) alert('そのチャンネルはありません。');
-                    leaveRoom();
-                });
+                joinAsGuest(roomPeerId, isAutoReconnect);
             }
+        }
+
+        function joinAsGuest(roomPeerId, isAutoReconnect = false) {
+            peer = new Peer();
+            peer.on('open', () => {
+                const call = peer.call(roomPeerId, localStream, { metadata: { name: myName } });
+                
+                let answered = false;
+                call.on('stream', () => { answered = true; });
+
+                setTimeout(() => {
+                    if (!answered && Object.keys(activeCalls).length === 0) {
+                        if (!isAutoReconnect) alert('そのチャンネルはありません。');
+                        leaveRoom();
+                    }
+                }, 4000);
+
+                setupCallConnection(call);
+                const conn = peer.connect(roomPeerId, { metadata: { name: myName } });
+                setupDataConnection(conn);
+            });
+            peer.on('error', () => {
+                if (!isAutoReconnect) alert('そのチャンネルはありません。');
+                leaveRoom();
+            });
         }
 
         function changeLayout(layoutType) {
@@ -568,7 +579,6 @@
             toggleSettingsModal(false);
         }
 
-        // ★ 自由形モード：ドラッグ移動 ＆ スマホのピンチイン・アウト（拡大縮小）に対応
         function makeDraggableAndResizable(elm) {
             let startX = 0, startY = 0;
             
@@ -600,7 +610,6 @@
                 elm.onpointerup = null;
             }
 
-            // スマホ・iPad用のピンチズーム（2本指での拡大縮小）
             let initialDistance = 0;
             elm.ontouchstart = (e) => {
                 if (e.touches.length === 2) {
@@ -707,10 +716,6 @@
             connList.forEach(conn => {
                 if (conn.open) conn.send({ type: 'ownerAction', action: action });
             });
-            if (action === 'muteAllMic') appendChat("システム", "全員のマイクをミュートしました");
-            if (action === 'unmuteAllMic') appendChat("システム", "全員のマイクをONにしました");
-            if (action === 'camOffAll') appendChat("システム", "全員のカメラをオフにしました");
-            if (action === 'camOnAll') appendChat("システム", "全員のカメラをONにしました");
         }
 
         function setupCallConnection(call) {
@@ -750,14 +755,12 @@
             connList.push(conn);
             conn.on('open', () => {
                 conn.send({ type: 'updateName', name: myName });
-                // ★ 新しく入ってきた人に「これまでのチャット履歴」を丸ごと送る
                 conn.send({ type: 'history', history: chatHistory });
             });
             conn.on('data', (data) => {
                 if (data.type === 'chat') {
                     appendChat(data.name, data.message, data.isPrivate);
                 } else if (data.type === 'history') {
-                    // 履歴を受信してチャット欄に反映
                     data.history.forEach(h => appendChat(h.name, h.message, h.isPrivate));
                 } else if (data.type === 'updateName') {
                     const tag = document.getElementById('nametag_' + conn.peer);
@@ -843,7 +846,6 @@
             window.location.reload();
         }
 
-        // ★ メッセージ送信（個別チャット対応）
         function sendChat() {
             const input = document.getElementById('chat-input');
             const targetSelect = document.getElementById('chat-target');
@@ -854,7 +856,6 @@
             const isPrivate = targetId !== "all";
 
             if (isPrivate) {
-                // 個別送信
                 const targetName = connectedUsers[targetId]?.name || "秘密の相手";
                 appendChat(`${myName} ➔ ${targetName} (内緒)`, msg, true);
                 
@@ -862,13 +863,8 @@
                     if (conn.open && conn.peer === targetId) {
                         conn.send({ type: 'chat', name: `${myName} (内緒)`, message: msg, isPrivate: true });
                     }
-                    // オーナーモードの時は、全コネクションを監視して内緒話もスパイ表示する
-                    if (isOwner && conn.open && conn.peer !== targetId) {
-                        // オーナー画面にのみ「スパイログ」として流すことも可能ですが、ここではシンプルに
-                    }
                 });
             } else {
-                // 全員へ送信
                 appendChat(myName, msg, false);
                 connList.forEach(conn => {
                     if (conn.open) conn.send({ type: 'chat', name: myName, message: msg, isPrivate: false });
@@ -878,7 +874,7 @@
         }
 
         function appendChat(name, msg, isPrivate) {
-            chatHistory.push({ name, message: msg, isPrivate }); // 履歴に保存
+            chatHistory.push({ name, message: msg, isPrivate });
             const chatDiv = document.getElementById('chat-messages');
             const privClass = isPrivate ? 'private-msg' : '';
             chatDiv.innerHTML += `<div class="${privClass}"><b>${name}:</b> ${msg}</div>`;
