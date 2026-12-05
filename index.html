@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>通話ルーム</title>
+    <!-- 通信用ライブラリ -->
+    <script src="https://unpkg.com/peerjs@1.4.7/dist/peerjs.min.js"></script>
+    
+    <style>
+        body {
+            background-color: #f0f2f5;
+            color: #333;
+            font-family: sans-serif;
+            text-align: center;
+            margin: 0;
+            padding: 10px;
+        }
+
+        .screen {
+            display: none;
+            margin-top: 20px;
+        }
+        .screen.active {
+            display: block;
+        }
+
+        #video-container {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+            gap: 10px;
+            max-width: 1100px;
+            margin: 0 auto 10px auto;
+            padding: 5px;
+        }
+
+        .video-box {
+            position: relative;
+            background: #fff;
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+            aspect-ratio: 16 / 10;
+        }
+
+        video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            background: #e4e6eb;
+        }
+
+        .front-camera {
+            transform: scaleX(-1);
+        }
+
+        .name-tag {
+            position: absolute;
+            bottom: 8px;
+            left: 8px;
+            background: rgba(0, 0, 0, 0.6);
+            color: white;
+            padding: 3px 8px;
+            border-radius: 4px;
+            font-size: 13px;
+        }
+
+        .kick-btn {
+            position: absolute;
+            top: 8px;
+            right: 8px;
+            background: #ff3b30;
+            color: white;
+            border: none;
+            border-radius: 50%;
+            width: 30px;
+            height: 30px;
+            font-weight: bold;
+            cursor: pointer;
+            display: none;
+        }
+        .owner-mode .kick-btn {
+            display: block;
+        }
+
+        .bottom-panel {
+            max-width: 800px;
+            margin: 0 auto;
+            background: #fff;
+            padding: 15px;
+            border-radius: 12px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+        }
+
+        .controls {
+            display: flex;
+            justify-content: center;
+            gap: 12px;
+            margin-bottom: 15px;
+            flex-wrap: wrap;
+        }
+
+        input, button {
+            padding: 10px 15px;
+            font-size: 15px;
+            border-radius: 8px;
+            border: none;
+            font-weight: bold;
+        }
+
+        input {
+            background: #fff;
+            color: #333;
+            border: 1px solid #ccc;
+            width: 220px;
+            text-align: center;
+            margin: 5px;
+        }
+
+        .btn-primary { background-color: #1a73e8; color: white; cursor: pointer; }
+        .btn-success { background-color: #34a853; color: white; cursor: pointer; }
+        .btn-danger { background-color: #ff3b30; color: white; cursor: pointer; }
+        
+        .control-btn {
+            background-color: #ffffff;
+            color: #333;
+            cursor: pointer;
+            width: 50px;
+            height: 50px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.15);
+            border: 1px solid #ddd;
+        }
+        .control-btn.off {
+            background-color: #ff3b30;
+            border-color: #ff3b30;
+            color: white;
+        }
+        .control-btn svg {
+            width: 22px;
+            height: 22px;
+            fill: currentColor;
+        }
+
+        .chat-container {
+            border-top: 1px solid #eee;
+            padding-top: 10px;
+            text-align: left;
+        }
+        #chat-messages {
+            height: 80px;
+            overflow-y: auto;
+            background: #f8f9fa;
+            padding: 8px;
+            border-radius: 6px;
+            font-size: 13px;
+            margin-bottom: 8px;
+        }
+        .chat-input-area {
+            display: flex;
+            gap: 8px;
+        }
+        .chat-input-area input {
+            flex: 1;
+            margin: 0;
+            text-align: left;
+            padding: 8px;
+        }
+    </style>
+</head>
+<body id="body">
+
+    <!-- ① メニュー画面 -->
+    <div id="menu-screen" class="screen active">
+        <h2>通話アプリ</h2>
+        <p>名前を入力してください</p>
+        <input type="text" id="user-name" placeholder="自分の名前"><br><br>
+        <button class="btn-primary" onclick="showCreateScreen()">部屋を作る</button>
+        <button class="btn-success" onclick="showJoinScreen()">部屋に入る</button>
+    </div>
+
+    <!-- ② 部屋作成画面 -->
+    <div id="create-screen" class="screen">
+        <h2>部屋を作成</h2>
+        <p>作る部屋の「合言葉」を決めてください</p>
+        <input type="text" id="create-room-name" placeholder="例: room123"><br>
+        <button class="btn-primary" onclick="startApp(true)">この合言葉で部屋を作る</button>
+        <br><br>
+        <button onclick="switchScreen('menu-screen')" style="background:#ccc; cursor:pointer;">戻る</button>
+    </div>
+
+    <!-- ③ 部屋参加画面 -->
+    <div id="join-screen" class="screen">
+        <h2>部屋に参加</h2>
+        <p>入る部屋の「合言葉」を入力してください</p>
+        <input type="text" id="join-room-name" placeholder="例: room123"><br>
+        <button class="btn-success" onclick="startApp(false)">この合言葉で部屋に入る</button>
+        <br><br>
+        <button onclick="switchScreen('menu-screen')" style="background:#ccc; cursor:pointer;">戻る</button>
+    </div>
+
+    <!-- ④ グリッド通話画面 -->
+    <div id="call-screen" class="screen">
+        <div id="video-container">
+            <div class="video-box" id="my-box">
+                <video id="my-video" class="front-camera" autoplay playsinline muted></video>
+                <div class="name-tag" id="my-nametag">自分</div>
+            </div>
+        </div>
+
+        <div class="bottom-panel">
+            <div class="controls">
+                <button class="control-btn" id="mic-btn" onclick="toggleMic()" title="マイク">
+                    <svg id="mic-icon" viewBox="0 0 24 24"><path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3z"/><path d="M17 11c0 2.76-2.24 5-5 5s-5-2.24-5-5H5c0 3.53 2.61 6.43 6 6.92V21h2v-3.08c3.39-.49 6-3.39 6-6.92h-2z"/></svg>
+                </button>
+                <button class="control-btn" id="cam-btn" onclick="toggleCam()" title="カメラ">
+                    <svg id="cam-icon" viewBox="0 0 24 24"><path d="M17 10.5V7c0-.55-.45-1-1-1H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1v-3.5l4 4v-11l-4 4z"/></svg>
+                </button>
+                <button class="control-btn" onclick="switchCamera()" title="カメラ切り替え">
+                    <svg viewBox="0 0 24 24"><path d="M6.99 11L3 15l3.99 4v-3H14v-2H6.99v-3zM21 9l-3.99-4v3H10v2h7.01v3L21 9z"/></svg>
+                </button>
+                <button class="control-btn" id="share-btn" onclick="toggleScreenShare()" title="画面共有">
+                    <svg viewBox="0 0 24 24"><path d="M20 18c1.1 0 1.99-.9 1.99-2L22 6c0-1.1-.9-2-2-2H4c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2H0v2h24v-2h-4zM4 6h16v10H4V6z"/></svg>
+                </button>
+                <button class="btn-danger" onclick="leaveRoom()">退出</button>
+            </div>
+
+            <div class="chat-container">
+                <div id="chat-messages"></div>
+                <div class="chat-input-area">
+                    <input type="text" id="chat-input" placeholder="メッセージを入力...">
+                    <button class="btn-primary" onclick="sendChat()">送信</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let localStream;
+        let peer;
+        let activeCalls = {};
+        let myName = "名無し";
+        let isOwner = false;
+        let useFrontCamera = true;
+        let isSharingScreen = false;
+        let originalVideoTrack = null;
+        let connList = [];
+
+        if (window.location.hash === "#owner") {
+            isOwner = true;
+            document.getElementById('body').classList.add('owner-mode');
+        }
+
+        function switchScreen(screenId) {
+            document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+            document.getElementById(screenId).classList.add('active');
+        }
+
+        function showCreateScreen() {
+            myName = document.getElementById('user-name').value || "オーナー";
+            switchScreen('create-screen');
+        }
+
+        function showJoinScreen() {
+            myName = document.getElementById('user-name').value || "ゲスト";
+            switchScreen('join-screen');
+        }
+
+        async function startApp(isCreator) {
+            let roomName = isCreator ? document.getElementById('create-room-name').value : document.getElementById('join-room-name').value;
+            if (!roomName) {
+                alert('合言葉を入力してください');
+                return;
+            }
+
+            try {
+                localStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: true });
+                const myVideo = document.getElementById('my-video');
+                myVideo.srcObject = localStream;
+                document.getElementById('my-nametag').textContent = myName + " (自分)";
+            } catch (err) {
+                console.error(err);
+                alert('カメラとマイクの許可が得られませんでした。');
+                return;
+            }
+
+            switchScreen('call-screen');
+
+            if (isCreator) {
+                const myPeerId = "room_" + roomName;
+                peer = new Peer(myPeerId);
+
+                peer.on('error', (err) => {
+                    alert(err.type === 'unavailable-id' ? 'この合言葉はすでに使われています。' : 'エラー: ' + err.type);
+                });
+                peer.on('call', (call) => {
+                    call.answer(localStream);
+                    setupCallConnection(call);
+                });
+                peer.on('connection', (conn) => {
+                    setupDataConnection(conn);
+                });
+            } else {
+                peer = new Peer();
+
+                peer.on('open', () => {
+                    const targetId = "room_" + roomName;
+                    const call = peer.call(targetId, localStream, { metadata: { name: myName } });
+
+                    call.on('error', () => {
+                        alert('部屋が見つかりませんでした。');
+                    });
+
+                    setupCallConnection(call);
+
+                    const conn = peer.connect(targetId);
+                    setupDataConnection(conn);
+                });
+                peer.on('error', () => {
+                    alert('接続エラーが発生しました。');
+                });
+            }
+        }
+
+        function setupCallConnection(call) {
+            activeCalls[call.peer] = call;
+            call.on('stream', (friendStream) => {
+                const peerId = call.peer;
+                let friendName = call.metadata ? call.metadata.name : "友達";
+
+                if (!document.getElementById('box_' + peerId)) {
+                    const container = document.getElementById('video-container');
+                    const box = document.createElement('div');
+                    box.className = 'video-box';
+                    box.id = 'box_' + peerId;
+                    box.innerHTML = `
+                        <video id="video_${peerId}" autoplay playsinline></video>
+                        <div class="name-tag">${friendName}</div>
+                        <button class="kick-btn" onclick="kickUser('${peerId}')">×</button>
+                    `;
+                    container.appendChild(box);
+                }
+                document.getElementById('video_' + peerId).srcObject = friendStream;
+            });
+            call.on('close', () => removeVideoBox(call.peer));
+        }
+
+        function setupDataConnection(conn) {
+            connList.push(conn);
+            conn.on('data', (data) => {
+                if (data.type === 'chat') {
+                    appendChat(data.name, data.message);
+                } else if (data.type === 'kick') {
+                    alert('オーナーによって退出させられました。');
+                    leaveRoom();
+                }
+            });
+        }
+
+        function kickUser(peerId) {
+            if (activeCalls[peerId]) {
+                activeCalls[peerId].close();
+            }
+            connList.forEach(conn => {
+                if (conn.peer === peerId) {
+                    conn.send({ type: 'kick' });
+                }
+            });
+            removeVideoBox(peerId);
+        }
+
+        function removeVideoBox(peerId) {
+            const box = document.getElementById('box_' + peerId);
+            if (box) box.remove();
+            delete activeCalls[peerId];
+        }
+
+        function leaveRoom() {
+            if (peer) peer.destroy();
+            window.location.reload();
+        }
+
+        function sendChat() {
+            const input = document.getElementById('chat-input');
+            const msg = input.value;
+            if (!msg) return;
+            appendChat(myName, msg);
+            connList.forEach(conn => conn.send({ type: 'chat', name: myName, message: msg }));
+            input.value = '';
+        }
+
+        function appendChat(name, msg) {
+            const chatDiv = document.getElementById('chat-messages');
+            chatDiv.innerHTML += `<div><b>${name}:</b> ${msg}</div>`;
+            chatDiv.scrollTop = chatDiv.scrollHeight;
+        }
+
+        function toggleMic() {
+            const audioTrack = localStream.getAudioTracks()[0];
+            const micBtn = document.getElementById('mic-btn');
+            audioTrack.enabled = !audioTrack.enabled;
+            micBtn.classList.toggle('off', !audioTrack.enabled);
+        }
+
+        function toggleCam() {
+            const videoTrack = localStream.getVideoTracks()[0];
+            const camBtn = document.getElementById('cam-btn');
+            videoTrack.enabled = !videoTrack.enabled;
+            camBtn.classList.toggle('off', !videoTrack.enabled);
+        }
+
+        async function switchCamera() {
+            useFrontCamera = !useFrontCamera;
+            const myVideo = document.getElementById('my-video');
+            try {
+                localStream.getTracks().forEach(track => track.stop());
+                localStream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: useFrontCamera ? 'user' : 'environment' },
+                    audio: true
+                });
+                myVideo.srcObject = localStream;
+                myVideo.classList.toggle('front-camera', useFrontCamera);
+
+                Object.values(activeCalls).forEach(call => {
+                    const videoTrack = localStream.getVideoTracks()[0];
+                    const sender = call.peerConnection.getSenders().find(s => s.track.kind === 'video');
+                    if (sender) sender.replaceTrack(videoTrack);
+                });
+            } catch (err) {
+                alert('カメラの切り替えに失敗しました。');
+            }
+        }
+
+        async function toggleScreenShare() {
+            const shareBtn = document.getElementById('share-btn');
+            const myVideo = document.getElementById('my-video');
+
+            if (!isSharingScreen) {
+                try {
+                    const screenStream = await navigator.mediaDevices.getDisplayMedia({ video: true });
+                    const screenTrack = screenStream.getVideoTracks()[0];
+                    originalVideoTrack = localStream.getVideoTracks()[0];
+
+                    localStream.removeTrack(originalVideoTrack);
+                    localStream.addTrack(screenTrack);
+                    myVideo.srcObject = localStream;
+                    myVideo.style.transform = "none";
+
+                    Object.values(activeCalls).forEach(call => {
+                        const sender = call.peerConnection.getSenders().find(s => s.track.kind === 'video');
+                        if (sender) sender.replaceTrack(screenTrack);
+                    });
+
+                    isSharingScreen = true;
+                    shareBtn.classList.add('off');
+
+                    screenTrack.onended = () => stopScreenShare();
+                } catch (err) {
+                    alert('画面共有がキャンセルされたか、対応していない端末です。');
+                }
+            } else {
+                stopScreenShare();
+            }
+        }
+
+        function stopScreenShare() {
+            const shareBtn = document.getElementById('share-btn');
+            const myVideo = document.getElementById('my-video');
+
+            const currentTrack = localStream.getVideoTracks()[0];
+            localStream.removeTrack(currentTrack);
+            localStream.addTrack(originalVideoTrack);
+            myVideo.srcObject = localStream;
+            myVideo.style.transform = "scaleX(-1)";
+
+            Object.values(activeCalls).forEach(call => {
+                const sender = call.peerConnection.getSenders().find(s => s.track.kind === 'video');
+                if (sender) sender.replaceTrack(originalVideoTrack);
+            });
+
+            isSharingScreen = false;
+            shareBtn.classList.remove('off');
+        }
+    </script>
+
+</body>
+</html>
