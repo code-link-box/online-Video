@@ -62,26 +62,17 @@
             padding: 4px 10px;
             border-radius: 6px;
             font-size: 13px;
-            cursor: pointer;
-            border: 1px dashed transparent;
-        }
-        .name-tag:hover {
-            border-color: #fff;
         }
 
         .channel-info {
             margin: 10px 0;
             font-size: 14px;
             color: #555;
-            cursor: pointer;
             background: #fff;
             display: inline-block;
             padding: 6px 12px;
             border-radius: 20px;
             box-shadow: 0 2px 4px rgba(0,0,0,0.05);
-        }
-        .channel-info:hover {
-            background: #e4e6eb;
         }
 
         .kick-btn {
@@ -219,12 +210,12 @@
     </div>
 
     <div id="call-screen" class="screen">
-        <div class="channel-info" id="channel-display" onclick="editChannelName()" title="クリックしてチャンネル名変更">チャンネル: -</div>
+        <div class="channel-info" id="channel-display">チャンネル: -</div>
 
         <div id="video-container">
             <div class="video-box" id="my-box">
                 <video id="my-video" class="front-camera" autoplay playsinline muted></video>
-                <div class="name-tag" id="my-nametag" onclick="editMyName()" title="クリックして名前変更">user</div>
+                <div class="name-tag" id="my-nametag">user</div>
             </div>
         </div>
 
@@ -272,13 +263,8 @@
             document.getElementById(screenId).classList.add('active');
         }
 
-        function showCreateScreen() {
-            switchScreen('create-screen');
-        }
-
-        function showJoinScreen() {
-            switchScreen('join-screen');
-        }
+        function showCreateScreen() { switchScreen('create-screen'); }
+        function showJoinScreen() { switchScreen('join-screen'); }
 
         function sanitizeRoomName(str) {
             let hash = "";
@@ -314,7 +300,6 @@
 
             if (isCreator) {
                 peer = new Peer(roomPeerId);
-
                 peer.on('error', (err) => {
                     alert(err.type === 'unavailable-id' ? 'このチャンネルはすでに使われています。' : 'エラー: ' + err.type);
                 });
@@ -325,10 +310,8 @@
                 peer.on('connection', (conn) => {
                     setupDataConnection(conn);
                 });
-
             } else {
                 peer = new Peer();
-
                 peer.on('open', () => {
                     const call = peer.call(roomPeerId, localStream, { metadata: { name: myName } });
                     
@@ -337,46 +320,18 @@
 
                     setTimeout(() => {
                         if (!answered && Object.keys(activeCalls).length === 0) {
-                            alert('そのチャンネルはありません。チャンネル名を確認してください。');
+                            alert('そのチャンネルはありません。');
                             leaveRoom();
                         }
                     }, 4000);
 
                     setupCallConnection(call);
-
                     const conn = peer.connect(roomPeerId, { metadata: { name: myName } });
                     setupDataConnection(conn);
                 });
-
-                peer.on('error', (err) => {
-                    alert('そのチャンネルはありません。チャンネル名を確認してください。');
+                peer.on('error', () => {
+                    alert('そのチャンネルはありません。');
                     leaveRoom();
-                });
-            }
-        }
-
-        // ★ カメラに一切触れず、名前のテキストデータだけを安全に変更する
-        function editMyName() {
-            const newName = prompt("新しい名前を入力してください:", myName);
-            if (newName && newName.trim() !== "" && newName !== myName) {
-                myName = newName.trim();
-                document.getElementById('my-nametag').textContent = myName;
-                connList.forEach(conn => {
-                    if (conn.open) conn.send({ type: 'updateName', name: myName });
-                });
-            }
-        }
-
-        // ★ カメラに一切触れず、チャンネル名のテキストデータだけを安全に変更する
-        function editChannelName() {
-            const newChannel = prompt("新しいチャンネル名を入力してください:", currentChannelName);
-            if (newChannel && newChannel.trim() !== "" && newChannel !== currentChannelName) {
-                currentChannelName = newChannel.trim();
-                document.getElementById('channel-display').textContent = "チャンネル: " + currentChannelName;
-                
-                appendChat("システム", `${myName}さんがチャンネル名を「${currentChannelName}」に変更しました`);
-                connList.forEach(conn => {
-                    if (conn.open) conn.send({ type: 'updateChannel', channel: currentChannelName, name: myName });
                 });
             }
         }
@@ -406,20 +361,9 @@
 
         function setupDataConnection(conn) {
             connList.push(conn);
-            conn.on('open', () => {
-                conn.send({ type: 'updateName', name: myName });
-                conn.send({ type: 'updateChannel', channel: currentChannelName, name: myName });
-            });
             conn.on('data', (data) => {
                 if (data.type === 'chat') {
                     appendChat(data.name, data.message);
-                } else if (data.type === 'updateName') {
-                    const tag = document.getElementById('nametag_' + conn.peer);
-                    if (tag) tag.textContent = data.name;
-                } else if (data.type === 'updateChannel') {
-                    currentChannelName = data.channel;
-                    document.getElementById('channel-display').textContent = "チャンネル: " + currentChannelName;
-                    appendChat("システム", `${data.name}さんがチャンネル名を「${currentChannelName}」に変更しました`);
                 } else if (data.type === 'leave') {
                     appendChat("システム", `${data.name}さんが退出しました`);
                 } else if (data.type === 'kick') {
@@ -430,13 +374,9 @@
         }
 
         function kickUser(peerId) {
-            if (activeCalls[peerId]) {
-                activeCalls[peerId].close();
-            }
+            if (activeCalls[peerId]) activeCalls[peerId].close();
             connList.forEach(conn => {
-                if (conn.peer === peerId) {
-                    conn.send({ type: 'kick' });
-                }
+                if (conn.peer === peerId) conn.send({ type: 'kick' });
             });
             removeVideoBox(peerId);
         }
@@ -490,14 +430,13 @@
             useFrontCamera = !useFrontCamera;
             const myVideo = document.getElementById('my-video');
             try {
-                localStream.getVideoTracks()[0].stop(); // 古いビデオトラックだけ停止
+                localStream.getVideoTracks()[0].stop();
                 const newStream = await navigator.mediaDevices.getUserMedia({
                     video: { facingMode: useFrontCamera ? 'user' : 'environment' },
                     audio: false
                 });
                 const newVideoTrack = newStream.getVideoTracks()[0];
                 
-                // ストリームを安全に置き換え
                 localStream.removeTrack(localStream.getVideoTracks()[0]);
                 localStream.addTrack(newVideoTrack);
                 myVideo.srcObject = localStream;
