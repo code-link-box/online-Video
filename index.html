@@ -69,7 +69,6 @@
             border-color: #fff;
         }
 
-        /* チャンネル名変更ボタン */
         .channel-info {
             margin: 10px 0;
             font-size: 14px;
@@ -220,13 +219,11 @@
     </div>
 
     <div id="call-screen" class="screen">
-        <!-- チャンネル名の変更ボタン -->
         <div class="channel-info" id="channel-display" onclick="editChannelName()" title="クリックしてチャンネル名変更">チャンネル: -</div>
 
         <div id="video-container">
             <div class="video-box" id="my-box">
                 <video id="my-video" class="front-camera" autoplay playsinline muted></video>
-                <!-- (自分) を削除 -->
                 <div class="name-tag" id="my-nametag" onclick="editMyName()" title="クリックして名前変更">user</div>
             </div>
         </div>
@@ -369,17 +366,17 @@
             }
         }
 
-        // ★ 通話中にチャンネル名自体を変更する機能
+        // ★ 今いるチャンネルの名前をその場で変更する機能
         function editChannelName() {
             const newChannel = prompt("新しいチャンネル名を入力してください:", currentChannelName);
             if (newChannel && newChannel.trim() !== "" && newChannel !== currentChannelName) {
                 currentChannelName = newChannel.trim();
                 document.getElementById('channel-display').textContent = "チャンネル: " + currentChannelName;
                 
-                // 接続中の全員にチャンネル名変更を通知
-                appendChat("システム", `チャンネル名が「${currentChannelName}」に変更されました`);
+                // 全員にチャンネル名変更を通知
+                appendChat("システム", `${myName}さんがチャンネル名を「${currentChannelName}」に変更しました`);
                 connList.forEach(conn => {
-                    conn.send({ type: 'updateChannel', channel: currentChannelName });
+                    conn.send({ type: 'updateChannel', channel: currentChannelName, name: myName });
                 });
             }
         }
@@ -411,6 +408,8 @@
             connList.push(conn);
             conn.on('open', () => {
                 conn.send({ type: 'updateName', name: myName });
+                // 接続時に現在のチャンネル名も同期する
+                conn.send({ type: 'updateChannel', channel: currentChannelName, name: myName });
             });
             conn.on('data', (data) => {
                 if (data.type === 'chat') {
@@ -421,7 +420,7 @@
                 } else if (data.type === 'updateChannel') {
                     currentChannelName = data.channel;
                     document.getElementById('channel-display').textContent = "チャンネル: " + currentChannelName;
-                    appendChat("システム", `チャンネル名が「${currentChannelName}」に変更されました`);
+                    appendChat("システム", `${data.name}さんがチャンネル名を「${currentChannelName}」に変更しました`);
                 } else if (data.type === 'leave') {
                     appendChat("システム", `${data.name}さんが退出しました`);
                 } else if (data.type === 'kick') {
